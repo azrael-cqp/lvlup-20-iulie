@@ -43,7 +43,7 @@ async function loadFromIDB() {
     return null;
   }
 }
-const SAVE_FIELDS = ["level", "xp", "stats", "done", "doneEx", "doneW", "doneLessons", "totalXp", "qC", "streak", "wLog", "socialLog", "weightLog", "bookTitle", "bookPages", "bookRead", "bookLog", "muscleXp", "lastDailyReset", "lastWeeklyReset", "penaltyLog", "dailyLessonDone", "liftLog", "vacation", "activeBoss", "bossHistory", "sleepLog", "workoutCalendar", "exerciseSwaps", "plankLevel", "kbLevel", "agiUnlocked", "sleepFmtV2", "plankBwV1", "cleanupV4"];
+const SAVE_FIELDS = ["level", "xp", "stats", "done", "doneEx", "doneW", "doneLessons", "totalXp", "qC", "streak", "wLog", "socialLog", "weightLog", "bookTitle", "bookPages", "bookRead", "bookLog", "muscleXp", "lastDailyReset", "lastWeeklyReset", "penaltyLog", "dailyLessonDone", "liftLog", "vacation", "activeBoss", "bossHistory", "sleepLog", "workoutCalendar", "exerciseSwaps", "plankLevel", "kbLevel", "agiUnlocked", "sleepFmtV2", "plankBwV1", "cleanupV4", "bssMergeV1"];
 const DEFAULT_STATE = {
   level: 1,
   xp: 0,
@@ -102,7 +102,8 @@ const DEFAULT_STATE = {
   agiUnlocked: false,
   sleepFmtV2: false,
   plankBwV1: false,
-  cleanupV4: false
+  cleanupV4: false,
+  bssMergeV1: false
 };
 
 // ─── SOMN: ore + minute (HH:MM) ───
@@ -453,35 +454,62 @@ const NO_GYM = {
     color: "#ef4444",
     icon: "🔴",
     exercises: [{
-      name: "Push-ups",
-      sets: "4×15-20",
+      name: "Decline Push-ups",
+      sets: "4×max",
       muscle: "Chest",
-      desc: "CUM: Palmele pe podea, ceva mai larg decat umerii. Corpul o linie dreapta de la cap la calcaie, abdomen contractat. Coboara controlat pana pieptul aproape atinge podeaua, coatele la ~45° fata de corp (nu lipite, nu perpendiculare). Impinge inapoi fara sa lasi soldul sa cada. LUCREAZA: piept, triceps, deltoid anterior, core stabilizator. GRESELI: sold lasat sau ridicat, coate prea in exterior (stres pe umar), coborare incompleta. MAI GREU: picioarele pe scaun/pat (decline), sau banda pe spate trecuta pe sub palme. MAI USOR: genunchii pe podea sau palmele pe scaun (incline)."
+      rest: 60,
+      repsOnly: true,
+      desc: "Picioarele pe pat, palmele pe podea putin mai late decat umerii. Corpul o linie dreapta, coboara pana pieptul aproape atinge podeaua, coatele la ~45 grade. Prima serie la refuz, urmatoarele cu 2 mai putin. Inlocuieste Bench Press. MAI USOR: picioarele pe podea."
+    }, {
+      name: "Band Chest Press",
+      sets: "4×15",
+      muscle: "Chest",
+      rest: 60,
+      repsOnly: true,
+      desc: "ANCORA: usa, la inaltimea pieptului. Cu spatele la usa, un pas in fata, tuburile sub brate. Impinge inainte pana la intinderea bratelor, revino lent in 3 secunde. Tub greu sau doua combinate. Inlocuieste DB Incline Press."
     }, {
       name: "Pike Push-ups",
-      sets: "3×8-12",
+      sets: "3×12",
       muscle: "Shoulders",
-      desc: "CUM: Din poziție de flotare, ridica soldul sus si adu picioarele spre mani pana formezi un V intors (ca 'downward dog'). Capul intre mani, privirea spre podea in spate. Coboara varful capului spre podea intre palme, apoi impinge. LUCREAZA: deltoid anterior si median, triceps — cel mai bun inlocuitor bodyweight pentru presa deasupra capului. GRESELI: sold prea jos (devine flotare normala), coborare doar din gat fara sa indoi coatele. MAI GREU: picioarele mai sus, pe scaun sau pat. MAI USOR: sold mai jos, amplitudine mai mica."
+      rest: 60,
+      repsOnly: true,
+      desc: "Din flotare, ridica soldul sus pana faci un V intors, capul intre maini. Coboara crestetul spre podea intre palme, impinge inapoi. Umerii fac treaba, nu pieptul. Inlocuieste Overhead Press partial."
+    }, {
+      name: "Band Overhead Press",
+      sets: "3×15",
+      muscle: "Shoulders",
+      rest: 60,
+      repsOnly: true,
+      desc: "Stai pe mijlocul tubului cu ambele picioare, manerele la umeri cu palmele inainte. Impinge deasupra capului, coboara lent. Tub mediu sau doua. Daca e prea usor, picioarele mai departate."
+    }, {
+      name: "Band Lateral Raises",
+      sets: "3×20",
+      muscle: "Shoulders",
+      rest: 60,
+      repsOnly: true,
+      desc: "Stai pe tub, manerele pe langa corp. Ridica bratele lateral pana la umar, coatele usor indoite, 2 secunde sus, coboara lent. Tub usor — aici conteaza controlul, nu forta."
+    }, {
+      name: "Band Tricep Pushdown",
+      sets: "3×20",
+      muscle: "Triceps",
+      rest: 60,
+      repsOnly: true,
+      desc: "ANCORA: usa, sus de tot. Cu fata la usa, coatele lipite de corp, impinge manerele in jos pana la blocare, contracta 1 secunda, revino. Inlocuieste Tricep Pushdowns."
     }, {
       name: "Diamond Push-ups",
-      sets: "3×8-12",
+      sets: "2×max",
       muscle: "Triceps",
-      desc: "CUM: Palmele lipite sub piept, degetele mari si aratatoarele formeaza un romb (diamant). Coboara pieptul spre mani cu coatele aproape de corp, apoi impinge. LUCREAZA: triceps intens (cel mai bun exercitiu de triceps fara echipament), plus pieptul interior. GRESELI: coate desfacute in laterale (pierzi tot accentul pe triceps), amplitudine scurta. MAI GREU: picioarele ridicate pe scaun. MAI USOR: genunchii pe podea, sau mainile doar apropiate (nu lipite complet)."
+      rest: 60,
+      repsOnly: true,
+      desc: "Palmele sub piept, degetele mari si aratatoarele formeaza un romb. Coatele aproape de corp. Finisher de triceps, ambele serii la refuz."
     }, {
-      name: "Banded Tricep Extension",
-      sets: "3×15-20",
-      muscle: "Triceps",
-      desc: "CUM: Prinde banda in partea de sus a usii (nod la capat, usa inchisa peste el) SAU tine-o cu o mana deasupra capului si trage cu cealalta. Coatele fixe langa cap, extinde antebratele in jos/inainte pana la blocare, contracta tricepsul 1 secunda, revino lent. LUCREAZA: triceps, cel mai apropiat de pushdown-ul de la sala. GRESELI: coatele se depart de corp, folosesti umerii ca sa tragi. BANDA: dubleaz-o sau prinde mai aproape pentru mai multa tensiune. Inlocuieste dips pe scaun — mai bun pentru tricep, fara stres pe umar."
-    }, {
-      name: "Band Pull-Aparts",
-      sets: "3×15-20",
-      muscle: "Rear Delts",
-      desc: "CUM: Tine banda intinsa in fata, la nivelul pieptului, mainile la lațimea umerilor. Trage capetele in laterale pana banda atinge pieptul, strangand omoplatii. Revino foarte lent. LUCREAZA: deltoid posterior, trapez mijlociu, romboizi — exact muschii care contrabalanseaza toate impingerile si iti tin umarul sanatos. GRESELI: ridici umerii spre urechi, folosesti elan. BANDA: aici rezistenta mica e perfecta — mergi pe reps si control, nu pe forta. Cel mai valoros exercitiu cu banda pentru tine."
-    }, {
-      name: "Plank",
-      sets: "3×60s",
+      name: "Band Crunches",
+      sets: "3×20",
       muscle: "Core",
-      desc: "CUM: Antebratele pe podea, coatele sub umeri, corpul o linie dreapta. Contracta abdomenul ca si cand ai primi un pumn, strange fesele, bagă bazinul usor sub tine (fara arcuire lombara). Respira normal. LUCREAZA: anti-extensie — abdomenul rezista tendintei spatelui de a se arcui. GRESELI: sold lasat (stres pe lombar), fund ridicat (usurezi), retinerea respiratiei. Peste 60s nu urca timpul — treci la varianta mai grea (un picior ridicat, sau coatele mai in fata). Progresia completa e in bonus quest-ul de Plank."
+      rest: 60,
+      repsOnly: true,
+      finisher: true,
+      desc: "ANCORA: usa, sus. In genunchi cu fata la usa, manerele la frunte. Rotunjeste trunchiul in jos tragand coastele spre bazin, nu trage cu bratele. Inlocuieste Cable Crunches."
     }]
   },
   2: {
@@ -490,35 +518,55 @@ const NO_GYM = {
     color: "#3b82f6",
     icon: "🔵",
     exercises: [{
-      name: "Towel Rows (Door)",
-      sets: "4×12-15",
+      name: "Band Row",
+      sets: "4×15",
       muscle: "Back",
-      desc: "CUM: Prosop gros trecut peste clanta (usa INCHISA si blocata, verifica intai!). Prinde ambele capete, picioarele in fata ta, lasa-te pe spate cu bratele intinse. Trage-te spre usa ducand coatele pe langa corp si strangand omoplatii. Revino lent. LUCREAZA: lat, trapez mijlociu, romboizi, biceps. GRESELI: tragi doar din brate fara sa strangi omoplatii, corpul se indoaie la sold. MAI GREU: picioarele mai in fata (unghi mai orizontal). ATENTIE: banda nu poate inlocui asta — rezistenta ei e prea mica fata de cat tragi tu la sala (90kg+). Prosopul rămâne cea mai buna varianta la hotel."
+      rest: 60,
+      repsOnly: true,
+      desc: "ANCORA: usa, la inaltimea pieptului. Cu fata la usa, un pas in spate, brate intinse. Trage manerele spre coaste strangand omoplatii, pauza 1 secunda, revino lent. Cel mai greu tub plus inca unul. Inlocuieste Chest-Supported Row."
     }, {
-      name: "Inverted Rows (Table)",
-      sets: "3×10-12",
-      muscle: "Lats",
-      desc: "CUM: Doar masa solida! Testeaza-o intai cu greutatea ta. Intra pe sub, prinde marginea, corpul drept de la cap la calcaie, trage pieptul spre masa. LUCREAZA: lat, spate mijlociu, biceps, core. GRESELI: sold lasat, tras incomplet. ALTERNATIVA daca masa e fragila: doua scaune cu o coada de matura intre ele, sau mai multe serii de Towel Rows. MAI USOR: genunchii indoiti, picioarele mai aproape."
-    }, {
-      name: "Banded Rows",
-      sets: "3×15-20",
+      name: "Band Lat Pulldown",
+      sets: "4×15",
       muscle: "Back",
-      desc: "CUM: Banda ancorata la nivelul pieptului (nod in usa) SAU stai pe podea cu banda trecuta pe sub talpi. Trage coatele pe langa corp, strange omoplatii 1 secunda, revino lent controlat. LUCREAZA: spate mijlociu, romboizi, biceps. Nu inlocuieste tragerile grele, dar adauga volum si tensiune constanta pe contractie. GRESELI: te lasi pe spate ca sa compensezi, dai drumul brusc la revenire. BANDA: dubleaz-o sau scurteaz-o pentru mai multa rezistenta — la tine banda simpla va fi prea usoara."
+      rest: 60,
+      repsOnly: true,
+      desc: "ANCORA: usa, sus de tot. In genunchi cu fata la usa, brate intinse in sus. Trage manerele spre piept cu coatele spre solduri, pauza jos. Inlocuieste Pull-ups."
     }, {
-      name: "Superman Hold",
-      sets: "3×30-45s",
-      muscle: "Lower Back",
-      desc: "CUM: Intins pe burta, bratele intinse in fata. Ridica simultan pieptul, bratele si picioarele de pe podea. Tine pozitia, privirea in jos (nu pe spate). Strange fesele. LUCREAZA: erectori spinali, fesieri, hamstring superior, deltoid posterior. GRESELI: privirea in sus (comprima cervicala), ridicare prea agresiva. MAI USOR: ridica doar bratele, apoi doar picioarele, alternativ."
+      name: "Band Single-Arm Row",
+      sets: "3×12",
+      muscle: "Back",
+      rest: 60,
+      repsOnly: true,
+      desc: "ANCORA: usa, la piept. O mana pe genunchi pentru sprijin, cealalta trage un maner spre sold. 12 pe fiecare parte. Lasa omoplatul sa alunece inainte la coborare."
     }, {
-      name: "Face Pulls cu banda",
-      sets: "3×15-20",
-      muscle: "Rear Delts",
-      desc: "CUM: Banda ancorata la nivelul ochilor (nod in usa). Trage capetele spre fata, coatele sus si in exterior, mainile ajung la nivelul tamplelor cu palmele in fata. Strange omoplatii si roteste extern umerii la final. Revino lent. LUCREAZA: deltoid posterior, rotatori externi, trapez — sanatatea umarului si postura. GRESELI: tragi jos spre piept (devine row), coatele cad. Inlocuieste Reverse Snow Angels: acelasi target, cu rezistenta reala."
+      name: "Band Face Pulls",
+      sets: "3×20",
+      muscle: "Shoulders",
+      rest: 60,
+      repsOnly: true,
+      desc: "ANCORA: usa, la nivelul fetei. Cu fata la usa, trage manerele spre urechi cu coatele sus si in lateral, strange omoplatii. Tub usor. Acelasi exercitiu ca la sala."
     }, {
-      name: "Banded Curls",
-      sets: "3×15-20",
+      name: "Band Biceps Curl",
+      sets: "3×15",
       muscle: "Biceps",
-      desc: "CUM: Calca banda cu ambele picioare, prinde capetele cu palmele in sus. Coatele lipite de corp, ridica antebratele pana la contractie maxima, strange bicepsul, coboara foarte lent (partea excentrica e unde banda da cel mai mult). LUCREAZA: biceps, brahial. GRESELI: te lasi pe spate, coatele migreaza in fata, cobori brusc. BANDA: la tine (18-20kg gantere) o singura banda e usoara — dubleaz-o sau stai cu picioarele mai depart pentru tensiune mai mare. Inlocuieste Doorway Curls."
+      rest: 60,
+      repsOnly: true,
+      desc: "Stai pe tub, manerele cu palmele in sus, coatele fixe langa corp. Flexeaza pana sus, coboara in 3 secunde. Tub mediu. Inlocuieste Cable Curls."
+    }, {
+      name: "Band Hammer Curl",
+      sets: "3×15",
+      muscle: "Biceps",
+      rest: 60,
+      repsOnly: true,
+      desc: "Stai pe tub, manerele cu palmele fata in fata (priza neutra). Flexeaza si coboara lent. Inlocuieste Hammer Curls."
+    }, {
+      name: "Lying Leg Raises",
+      sets: "3×15",
+      muscle: "Core",
+      rest: 60,
+      repsOnly: true,
+      finisher: true,
+      desc: "Intins pe spate pe podea, mainile sub fund. Picioarele drepte, ridica-le pana la 90 grade si coboara lent fara sa atinga podeaua. Inlocuieste Hanging Leg Raises."
     }]
   },
   3: {
@@ -527,116 +575,184 @@ const NO_GYM = {
     color: "#22c55e",
     icon: "🟢",
     exercises: [{
-      name: "Bodyweight Squats",
-      sets: "4×20-25",
-      muscle: "Quads/Glutes",
-      desc: "CUM: Picioarele la lațimea umerilor, varfurile usor in exterior. Coboara ducand soldul in spate si jos, pana coapsele sunt paralele cu podeaua (sau mai jos daca poti). Genunchii urmeaza direcția varfurilor. Impinge prin calcaie. LUCREAZA: quadriceps, fesieri, adductori. GRESELI: genunchii cad spre interior, calcaiele se ridica, spatele se rotunjeste jos. MAI GREU: coboara in 3 secunde (tempo), sau banda peste umeri/sub talpi. Volum mare aici, fiindca nu ai greutate."
+      name: "Bulgarian Split Squat",
+      sets: "4×12",
+      muscle: "Quads",
+      rest: 60,
+      repsOnly: true,
+      desc: "Piciorul din spate pe marginea patului, cel din fata un pas mare in fata. Coboara pana genunchiul din spate aproape atinge podeaua, trunchiul drept. 12 pe fiecare picior. Daca e usor, tine un maner de tub in maini cu tubul calcat de piciorul din fata."
     }, {
-      name: "Bulgarian Split Squats",
-      sets: "3×12 fiecare",
-      muscle: "Quads/Glutes",
-      desc: "CUM: Piciorul din spate sprijinit pe scaun/pat, cel din fata la ~60cm in fata. Coboara drept in jos pana genunchiul din spate aproape atinge podeaua. Toata greutatea pe piciorul din fata, impinge prin calcai. LUCREAZA: quadriceps si fesier al piciorului din fata, plus echilibru si stabilitate de sold. Brutal — un picior odata construieste forta reala. GRESELI: te apleci mult in fata, piciorul din fata prea aproape (genunchiul trece mult peste varf). MAI USOR: tine-te cu o mana de perete pentru echilibru."
+      name: "Band Squat",
+      sets: "4×20",
+      muscle: "Quads",
+      rest: 60,
+      repsOnly: true,
+      desc: "Stai pe mijlocul tubului cu picioarele la latimea umerilor, manerele la umeri. Genuflexiune completa, tempo 3 secunde jos, exploziv sus. Doua tuburi combinate. Inlocuieste Squats si Leg Press."
     }, {
-      name: "Walking Lunges",
-      sets: "3×20 pasi",
-      muscle: "Quads/Glutes",
-      rest: 90,
-      desc: "CUM: Pas mare in fata, coboara pana ambii genunchi sunt la ~90°, genunchiul din spate aproape de podea. Impinge prin calcaiul din fata si pasesti direct in urmatoarea fandare. Torsul drept, privirea in fata. LUCREAZA: quadriceps, fesieri, hamstring, plus stabilitate. Holurile de hotel sunt perfecte. GRESELI: pas prea scurt (genunchiul depaseste mult varful), torsul aplecat, dezechilibru. MAI GREU: tine rucsacul plin in mana sau pe spate."
+      name: "Band Romanian Deadlift",
+      sets: "3×15",
+      muscle: "Hamstrings",
+      rest: 60,
+      repsOnly: true,
+      desc: "Stai pe tub, manerele in maini pe langa coapse. Spatele drept, impinge soldurile inapoi si coboara manerele pe picioare pana simti ischiogambierii, revino prin impingerea soldurilor inainte. NU rotunji spatele."
     }, {
-      name: "Banded Good Mornings",
-      sets: "3×15-20",
-      muscle: "Hams/Glutes",
-      desc: "CUM: Calca banda, treci celalalt capat peste ceafa/umeri. Genunchii usor indoiti si FIXI, impinge soldul in spate si coboara torsul spre paralel cu podeaua, cu spatele drept. Simti intinderea in hamstring. Revino strangand fesele. LUCREAZA: hamstring si fesieri (hinge — acelasi tipar ca RDL-ul tau de 97.5kg). GRESELI: indoi genunchii ca la squat, rotunjesti spatele. BANDA: dubleaz-o pentru tensiune reala. Adaugat pentru hamstring — inainte aveai doar glute bridges."
+      name: "Reverse Lunges",
+      sets: "3×15",
+      muscle: "Quads",
+      rest: 60,
+      repsOnly: true,
+      desc: "Din picioare, pas mare inapoi si coboara pana genunchiul din spate aproape atinge podeaua. Impinge in calcaiul din fata ca sa revii. 15 pe fiecare picior. Inlocuieste Walking Lunges."
     }, {
-      name: "Single-leg Glute Bridges",
-      sets: "3×15 fiecare",
-      muscle: "Glutes/Hams",
-      desc: "CUM: Intins pe spate, un picior cu talpa pe podea (genunchi indoit), celalalt intins in sus. Impinge soldul in sus prin calcaiul de sprijin, strange fesa tare 1 secunda la varf, coboara controlat. LUCREAZA: fesier mare, hamstring, plus corectare de asimetrii. GRESELI: impingi din lombar in loc de fesa (te arcuiesti), amplitudine mica. Concentreaza-te sa simti fesa, nu spatele."
+      name: "Band Glute Bridge",
+      sets: "3×20",
+      muscle: "Glutes",
+      rest: 60,
+      repsOnly: true,
+      desc: "Intins pe spate, genunchii indoiti, talpile pe podea. Tubul peste solduri, capetele tinute cu mainile pe podea. Ridica bazinul pana corpul e drept de la genunchi la umeri, contracta fesierii 2 secunde sus."
     }, {
-      name: "Calf Raises",
-      sets: "5×30",
+      name: "Single-leg Calf Raises",
+      sets: "3×25",
       muscle: "Calves",
       rest: 60,
-      desc: "CUM: Pe marginea unei trepte sau a unei cărti groase, doar varfurile pe suport. Coboara calcaiele sub nivel (intindere completa), apoi ridica-te maxim pe varfuri si tine 1 secunda sus. LUCREAZA: gastrocnemian si solear. Reps mari fiindca nu ai greutate. GRESELI: sarituri rapide fara amplitudine, nu cobori sub nivel. MAI GREU: pe un picior odata. PRIORITATE: gambele sunt cea mai slaba grupa la tine (89 XP) — nu sari peste."
+      repsOnly: true,
+      desc: "Varful piciorului pe marginea patului sau pe podea, un picior. Ridica-te pe varf cat de sus poti, coboara lent sub nivel. 25 pe fiecare picior. Inlocuieste Calf Raises."
     }, {
-      name: "Wall Sit",
-      sets: "3×60-90s",
-      muscle: "Quads",
-      desc: "CUM: Spatele lipit complet de perete, aluneca in jos pana coapsele sunt paralele cu podeaua (90° la genunchi). Genunchii deasupra calcaielor, nu mai in fata. Tine. LUCREAZA: quadriceps izometric — arde intens. GRESELI: sold prea sus (prea usor), sprijin cu mainile pe genunchi. Creste timpul cu 10s la fiecare sesiune."
+      name: "Plank",
+      sets: "3×70s",
+      muscle: "Core",
+      rest: 60,
+      repsOnly: true,
+      finisher: true,
+      hold: true,
+      desc: "Plank pe antebrate, corp in linie dreapta, fund nici sus nici jos. Ai 70 de secunde in sala — tine-le si aici."
     }]
   },
   4: {
     day: "Thursday",
-    type: "FULL BODY HIIT",
+    type: "UPPER (Hotel)",
     color: "#a855f7",
     icon: "🟣",
     exercises: [{
-      name: "Burpees",
-      sets: "5×10",
-      muscle: "Full Body",
-      desc: "CUM: Din stand, ghemuit si palmele pe podea, sari cu picioarele in spate in plank, o flotare, sari cu picioarele inapoi la mani, ridica-te si sari in sus cu bratele deasupra. LUCREAZA: tot corpul plus conditie cardiovasculara — regele exercitiilor bodyweight. GRESELI: soldul cade in partea de plank, aterizare pe picioare drepte (absoarbe cu genunchii). MAI USOR: fara saritura finala si fara flotare (step-back burpee). La 105kg, prioritizeaza aterizarea moale."
-    }, {
-      name: "Mountain Climbers",
-      sets: "4×30s",
-      muscle: "Core/Cardio",
-      desc: "CUM: Poziție de plank pe palme. Adu alternativ genunchii spre piept, rapid, fara sa ridici soldul. Umerii rămân deasupra palmelor. LUCREAZA: core (anti-rotatie), flexori de sold, plus cardio serios. GRESELI: soldul urca si coboara, prea rapid fara control. MAI USOR: incetineste, du genunchiul controlat."
-    }, {
-      name: "Jump Squats",
+      name: "Wide Push-ups",
       sets: "4×15",
-      muscle: "Quads/Power",
-      desc: "CUM: Squat normal, apoi exploziv sari cat de sus poti. Aterizeaza moale pe toata talpa, absorbind cu genunchii, si intra direct in urmatorul squat. LUCREAZA: quadriceps, fesieri, putere explosiva, plus ardere calorica mare. GRESELI: aterizare rigida pe picioare drepte, genunchii cad spre interior. La greutatea ta, fa-le controlat si daca simti genunchii, inlocuieste cu squat normal in tempo lent."
+      muscle: "Chest",
+      rest: 60,
+      repsOnly: true,
+      desc: "Flotari cu mainile mult mai late decat umerii. Coboara pana pieptul aproape atinge podeaua. Inlocuieste DB Bench Press. MAI GREU: picioarele pe pat."
     }, {
-      name: "Plank to Push-up",
-      sets: "3×10",
-      muscle: "Core/Chest",
-      desc: "CUM: Pornesti in plank pe antebrate. Ridica-te pe o palma, apoi pe cealalta, pana ajungi in poziție de flotare. Coboara inapoi pe antebrate, alternand bratul care conduce. LUCREAZA: core anti-rotatie (partea grea — sa nu te legeni), piept, triceps, umeri. GRESELI: soldul se leagana lateral, fund ridicat. MAI USOR: genunchii pe podea."
+      name: "Band Row",
+      sets: "3×15",
+      muscle: "Back",
+      rest: 60,
+      repsOnly: true,
+      desc: "ANCORA: usa, la piept. Cu fata la usa, trage manerele spre coaste, strange omoplatii, revino lent. Tub greu. Inlocuieste Chest-Supported Row."
     }, {
-      name: "High Knees",
-      sets: "4×30s",
-      muscle: "Cardio",
-      desc: "CUM: Alergare pe loc, ducand genunchii pana la nivelul soldului. Pompeaza bratele. Aterizare pe pingea, nu pe calcai. LUCREAZA: cardio intens, flexori de sold, gambe. 30s all-out, 30s pauza. GRESELI: genunchii prea jos, aterizare grea pe calcaie. MAI USOR: mers cu genunchii sus, fara alergare."
+      name: "Band Arnold Press",
+      sets: "3×12",
+      muscle: "Shoulders",
+      rest: 60,
+      repsOnly: true,
+      desc: "Stai pe tub, manerele in fata umerilor cu palmele spre tine. Pe masura ce impingi in sus, roteste palmele spre inainte. Coboara rotind inapoi. Inlocuieste Arnold Press."
     }, {
-      name: "Russian Twists",
-      sets: "3×30",
-      muscle: "Obliques",
-      desc: "CUM: Sezand, torsul inclinat pe spate ~45°, picioarele ridicate sau talpile pe podea. Roteste torsul stanga-dreapta, ducand mainile langa sold. Rotatia vine din tors, nu din brate. LUCREAZA: obliqui, core rotational. GRESELI: doar bratele se mișca, spatele rotunjit, prea rapid. MAI GREU: o carte grea sau bidonul de apa in mani, picioarele ridicate de pe podea."
+      name: "Band Chest Fly",
+      sets: "3×15",
+      muscle: "Chest",
+      rest: 60,
+      repsOnly: true,
+      desc: "ANCORA: usa, la piept. Cu spatele la usa, bratele deschise lateral cu coatele usor indoite. Aduce manerele in fata in arc pana se ating, contracta pieptul, revino lent. Inlocuieste Cable Flyes."
+    }, {
+      name: "Band Pullover",
+      sets: "3×15",
+      muscle: "Back",
+      rest: 60,
+      repsOnly: true,
+      desc: "ANCORA: usa, sus. Intins pe spate cu capul spre usa, bratele intinse deasupra capului tinand manerele. Trage cu bratele drepte in arc peste cap pana la coapse. Inlocuieste Cable Pullover."
+    }, {
+      name: "Band Reverse Fly",
+      sets: "3×20",
+      muscle: "Shoulders",
+      rest: 60,
+      repsOnly: true,
+      desc: "ANCORA: usa, la piept. Cu fata la usa, bratele intinse in fata, deschide-le lateral pana la linia umerilor strangand omoplatii. Tub usor. Inlocuieste Reverse Flyes."
+    }, {
+      name: "Band Skull Crusher",
+      sets: "3×15",
+      muscle: "Triceps",
+      rest: 60,
+      repsOnly: true,
+      desc: "Intins pe spate, tubul prins sub pat sau calcat de picioare. Coatele fixe deasupra pieptului, intinde antebratele in sus pana la blocare, coboara lent spre frunte. Inlocuieste Skull Crushers."
+    }, {
+      name: "Band Incline Curl",
+      sets: "3×12",
+      muscle: "Biceps",
+      rest: 60,
+      repsOnly: true,
+      desc: "Stai pe tub cu un picior, coatele usor in spatele corpului (ca pe banca inclinata). Flexeaza fara sa aduci coatele in fata. Inlocuieste Incline Curls."
+    }, {
+      name: "Band Woodchoppers",
+      sets: "3×15",
+      muscle: "Core",
+      rest: 60,
+      repsOnly: true,
+      finisher: true,
+      desc: "ANCORA: usa, sus. Lateral fata de usa, picioarele departate, trage diagonal de sus spre soldul opus cu bratele aproape intinse. Rotatia vine din trunchi. 15 pe fiecare parte. Acelasi exercitiu ca Cable Woodchoppers."
     }]
   },
   5: {
     day: "Friday",
-    type: "CARDIO + CORE",
-    color: "#3b82f6",
-    icon: "🔵",
+    type: "LOWER (Hotel)",
+    color: "#f59e0b",
+    icon: "🟠",
     exercises: [{
-      name: "Run/Walk Outside",
-      sets: "30-40 min",
-      muscle: "Cardio",
-      desc: "CUM: Ritm constant Zona 2 — poti purta o conversatie fara sa gafai. Mers rapid, jogging usor, sau banda din sala hotelului. LUCREAZA: baza aerobica, arde grasime, tine cardio-ul in forma cat esti in vacanta. NU sprinturi maximale — asta e volum, nu intensitate. La greutatea ta, mersul rapid in panta e mai bun pentru articulatii decat alergarea."
+      name: "Bulgarian Split Squat",
+      sets: "4×12",
+      muscle: "Quads",
+      rest: 60,
+      repsOnly: true,
+      desc: "Piciorul din spate pe pat, coboara pana genunchiul din spate aproape atinge podeaua. 12 pe fiecare picior. Aici e exercitiul principal al zilei — tempo lent, amplitudine completa."
     }, {
-      name: "Hollow Hold",
-      sets: "3×30-45s",
-      muscle: "Core",
-      desc: "CUM: Intins pe spate. Lipeste lombarul de podea (asta e cheia — contracta abdomenul si bagă buricul spre coloana). Ridica umerii si capul usor, picioarele intinse la unghi mic, bratele pe langa urechi. Corpul in forma de banana. Respira controlat. LUCREAZA: tot peretele abdominal, anti-extensie — cel mai bun exercitiu de core fara echipament. GRESELI: lombarul se ridica de pe podea (atunci ai ieșit din exercitiu). MAI USOR: genunchii la piept (tuck), apoi un picior intins, apoi ambele."
+      name: "Band Squat",
+      sets: "4×20",
+      muscle: "Quads",
+      rest: 60,
+      repsOnly: true,
+      desc: "Stai pe tub, manerele la umeri, genuflexiune completa in 3 secunde, exploziv sus. Doua tuburi. Inlocuieste Leg Press."
     }, {
-      name: "Bicycle Crunches",
+      name: "Band Leg Curl",
+      sets: "3×15",
+      muscle: "Hamstrings",
+      rest: 60,
+      repsOnly: true,
+      desc: "CHINGA DE GLEZNA + ancora usa jos. Intins pe burta cu picioarele spre usa, chinga la o glezna, tubul prins de ancora. Trage calcaiul spre fund, coboara lent. 15 pe fiecare picior. Inlocuieste Leg Curls."
+    }, {
+      name: "Band Leg Extension",
+      sets: "3×15",
+      muscle: "Quads",
+      rest: 60,
+      repsOnly: true,
+      desc: "CHINGA DE GLEZNA + ancora usa jos. Stai pe pat cu spatele la usa, chinga la glezna, tubul prins de ancora in spate. Intinde genunchiul pana la blocare, contracta cvadricepsul, coboara lent. 15 pe fiecare picior. Inlocuieste Leg Extension."
+    }, {
+      name: "Band Hip Thrust",
+      sets: "3×20",
+      muscle: "Glutes",
+      rest: 60,
+      repsOnly: true,
+      desc: "Umerii pe marginea patului, genunchii indoiti, talpile pe podea. Tubul peste solduri prins sub talpi. Ridica bazinul pana corpul e drept de la genunchi la umeri, contracta fesierii 2 secunde. Inlocuieste Hip Thrust."
+    }, {
+      name: "Single-leg Calf Raises",
+      sets: "3×25",
+      muscle: "Calves",
+      rest: 60,
+      repsOnly: true,
+      desc: "Pe marginea patului, un picior, amplitudine completa, 25 pe fiecare parte."
+    }, {
+      name: "Russian Twists",
       sets: "3×30",
-      muscle: "Core/Obliques",
-      desc: "CUM: Pe spate, mainile usor la ceafa (nu tragi de cap), picioarele ridicate. Adu cotul opus spre genunchiul opus, extinzand celalalt picior. Alterneaza lent si controlat. LUCREAZA: drept abdominal, obliqui. GRESELI: tragi de cap cu mainile, mergi prea rapid, nu roteste torsul (doar coatele). Calitate peste viteza."
-    }, {
-      name: "Leg Raises",
-      sets: "3×15-20",
-      muscle: "Lower Abs",
-      desc: "CUM: Intins pe spate, mainile pe langa corp sau sub sold pentru sprijin. Ridica picioarele intinse pana la vertical, apoi coboara LENT fara sa atingi podeaua. Lombarul rămâne lipit. LUCREAZA: abdomen inferior — exact zona ta problematica (WHR android). GRESELI: lombarul se arcuiește la coborare, folosesti elan. MAI USOR: genunchii indoiti, sau coboara doar pana la 45°."
-    }, {
-      name: "Side Plank",
-      sets: "3×45s fiecare parte",
-      muscle: "Obliques",
-      desc: "CUM: Pe o parte, sprijin pe antebrat, cotul sub umar. Ridica soldul pana corpul e o linie dreapta din profil. Tine. Schimba partea. LUCREAZA: obliqui, anti-flexie laterala, stabilitate de sold. GRESELI: soldul cade, corpul se rotește in fata sau in spate. MAI USOR: genunchiul de jos pe podea."
-    }, {
-      name: "Pallof Press cu banda",
-      sets: "3×12 fiecare parte",
-      muscle: "Core Anti-Rotatie",
-      desc: "CUM: Banda ancorata la nivelul pieptului, lateral fata de tine (nod in clanta). Stai perpendicular pe banda, prinde-o cu ambele mani la piept. Impinge bratele drept in fata si REZISTA tendintei benzii de a-ti roti torsul. Tine 2 secunde intins, revino. LUCREAZA: core anti-rotatie — stabilitate profunda, exact ce lipseste din programul tau. GRESELI: torsul se rotește, soldul se mișca, impingi cu umerii ridicati. Aici rezistenta mica a benzii e perfecta. Unul dintre cele mai valoroase exercitii de core."
+      muscle: "Core",
+      rest: 60,
+      repsOnly: true,
+      finisher: true,
+      desc: "Sezut, genunchii indoiti, picioarele usor ridicate. Roteste trunchiul stanga-dreapta atingand podeaua. Cu un maner de tub in maini pentru greutate. Acelasi exercitiu ca la sala."
     }]
   },
   6: {
@@ -654,6 +770,7 @@ const NO_GYM = {
     exercises: []
   }
 };
+
 const DAILY_Q = [{
   id: "protein_shake1",
   label: "11:00 · Shake #1 (2 scoops) + banana + 20g unt arahide",
@@ -1068,52 +1185,52 @@ const MUSCLE_GROUPS = [{
   key: "chest",
   name: "Chest",
   icon: "🫁",
-  exercises: ["Bench Press", "DB Bench Press", "DB Incline Bench Press", "Incline DB Press", "Cable Flyes"]
+  exercises: ["Bench Press", "DB Bench Press", "DB Incline Bench Press", "Incline DB Press", "Cable Flyes", "Decline Push-ups", "Band Chest Press", "Wide Push-ups", "Band Chest Fly", "Push-ups"]
 }, {
   key: "back",
   name: "Back",
   icon: "🔙",
-  exercises: ["Pull-ups", "Pull-ups / Lat Pulldown", "Chest-Supported Row", "Seated Cable Row", "Single Arm DB Row", "Cable Pullover"]
+  exercises: ["Pull-ups", "Pull-ups / Lat Pulldown", "Chest-Supported Row", "Seated Cable Row", "Single Arm DB Row", "Cable Pullover", "Band Row", "Band Lat Pulldown", "Band Single-Arm Row", "Band Pullover"]
 }, {
   key: "shoulders",
   name: "Shoulders",
   icon: "🔺",
-  exercises: ["Overhead Press", "Arnold Press", "Lateral Raises", "Front Raises", "Cable Front Raises", "Face Pulls", "Reverse Flyes"]
+  exercises: ["Overhead Press", "Arnold Press", "Lateral Raises", "Front Raises", "Cable Front Raises", "Face Pulls", "Reverse Flyes", "Pike Push-ups", "Band Overhead Press", "Band Lateral Raises", "Band Face Pulls", "Band Arnold Press", "Band Reverse Fly"]
 }, {
   key: "biceps",
   name: "Biceps",
   icon: "💪",
-  exercises: ["Cable Curls", "Barbell Curls", "Hammer Curls", "Incline Curls", "Concentration Curls"]
+  exercises: ["Cable Curls", "Barbell Curls", "Hammer Curls", "Incline Curls", "Concentration Curls", "Band Biceps Curl", "Band Hammer Curl", "Band Incline Curl"]
 }, {
   key: "triceps",
   name: "Triceps",
   icon: "🔱",
-  exercises: ["Tricep Pushdowns", "Rope Pushdown", "Overhead Tricep Ext.", "Skull Crushers"]
+  exercises: ["Tricep Pushdowns", "Rope Pushdown", "Overhead Tricep Ext.", "Skull Crushers", "Band Tricep Pushdown", "Diamond Push-ups", "Band Skull Crusher"]
 }, {
   key: "quads",
   name: "Quads",
   icon: "🦵",
-  exercises: ["Squats", "Leg Press", "Walking Lunges", "Leg Extension", "Bulgarian Split Squat"]
+  exercises: ["Squats", "Leg Press", "Walking Lunges", "Leg Extension", "Bulgarian Split Squat", "Band Squat", "Reverse Lunges", "Band Leg Extension"]
 }, {
   key: "hamstrings",
   name: "Hamstrings",
   icon: "🦿",
-  exercises: ["Leg Curls"]
+  exercises: ["Leg Curls", "Band Romanian Deadlift", "Band Leg Curl"]
 }, {
   key: "glutes",
   name: "Glutes",
   icon: "🍑",
-  exercises: ["Squats", "Walking Lunges", "Bulgarian Split Squat", "Hip Thrust"]
+  exercises: ["Squats", "Walking Lunges", "Bulgarian Split Squat", "Hip Thrust", "Band Glute Bridge", "Band Hip Thrust", "Band Romanian Deadlift", "Reverse Lunges"]
 }, {
   key: "calves",
   name: "Calves",
   icon: "🦶",
-  exercises: ["Calf Raises"]
+  exercises: ["Calf Raises", "Single-leg Calf Raises"]
 }, {
   key: "core",
   name: "Core",
   icon: "🔥",
-  exercises: ["Cable Crunches", "Decline Sit-ups", "Hanging Leg Raises", "Hollow Hold", "Hollow Body Hold", "Plank", "Russian Twists", "Ab Wheel / Plank", "Turkish Get-Up / Windmill", "Windmill / Turkish Get-Up", "Pallof Press cu banda", "Side Plank", "Leg Raises", "Bicycle Crunches"]
+  exercises: ["Cable Crunches", "Decline Sit-ups", "Hanging Leg Raises", "Hollow Hold", "Hollow Body Hold", "Plank", "Russian Twists", "Ab Wheel / Plank", "Turkish Get-Up / Windmill", "Windmill / Turkish Get-Up", "Pallof Press cu banda", "Side Plank", "Leg Raises", "Bicycle Crunches", "Cable Woodchoppers", "Band Crunches", "Lying Leg Raises", "Band Woodchoppers"]
 }, {
   key: "cardio",
   name: "Cardio",
@@ -1313,7 +1430,7 @@ const EXERCISE_ALTERNATIVES = {
     name: "Goblet Squats",
     reason: "With DB if no rack"
   }, {
-    name: "Bulgarian Split Squats",
+    name: "Bulgarian Split Squat",
     reason: "Unilateral"
   }, {
     name: "Leg Press Heavy",
@@ -1326,14 +1443,14 @@ const EXERCISE_ALTERNATIVES = {
     name: "Squats",
     reason: "Free weight"
   }, {
-    name: "Bulgarian Split Squats",
+    name: "Bulgarian Split Squat",
     reason: "Unilateral"
   }],
   "Walking Lunges": [{
     name: "Reverse Lunges",
     reason: "Less knee stress"
   }, {
-    name: "Bulgarian Split Squats",
+    name: "Bulgarian Split Squat",
     reason: "Stationary version"
   }, {
     name: "Step-ups",
@@ -3266,6 +3383,38 @@ function App() {
             } catch (e) {}
             await saveToIDB(g.current);
           }
+
+          // ─── MIGRARE bssMergeV1: "Bulgarian Split Squats" (plural) -> "Bulgarian Split Squat" ───
+          let _bssDone = false;
+          try {
+            _bssDone = localStorage.getItem("slv_bssMergeV1") === "1";
+          } catch (e) {}
+          if (!g.current.bssMergeV1 && !_bssDone) {
+            const ll3 = {
+              ...(g.current.liftLog || {})
+            };
+            const plural = ll3["Bulgarian Split Squats"];
+            if (plural && plural.length) {
+              const merged = [...(ll3["Bulgarian Split Squat"] || []), ...plural];
+              merged.sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+              ll3["Bulgarian Split Squat"] = merged;
+              delete ll3["Bulgarian Split Squats"];
+            }
+            const sw = {
+              ...(g.current.exerciseSwaps || {})
+            };
+            Object.keys(sw).forEach(k => {
+              if (sw[k] === "Bulgarian Split Squats") sw[k] = "Bulgarian Split Squat";
+            });
+            g.current.liftLog = ll3;
+            g.current.exerciseSwaps = sw;
+            g.current.doneEx = (g.current.doneEx || []).map(x => x === "Bulgarian Split Squats" ? "Bulgarian Split Squat" : x);
+            g.current.bssMergeV1 = true;
+            try {
+              localStorage.setItem("slv_bssMergeV1", "1");
+            } catch (e) {}
+            await saveToIDB(g.current);
+          }
         }
 
       // ─── AUTO DAILY RESET + PENALTY (runs after load) ───
@@ -4692,13 +4841,13 @@ function App() {
       fontSize: 11,
       color: "#fbbf24"
     }
-  }, "\uD83C\uDFD6\uFE0F VACATION MODE"), /*#__PURE__*/React.createElement("div", {
+  }, "\uD83C\uDFE8 HOTEL / VACATION MODE"), /*#__PURE__*/React.createElement("div", {
     style: {
       fontSize: 9,
       color: "#92400e",
       marginTop: 2
     }
-  }, "Penalties paused \xB7 Streak preserved")), /*#__PURE__*/React.createElement("button", {
+  }, "Rutina pe benzi activa in PPL \xB7 Fara penalizari \xB7 Streak pastrat")), /*#__PURE__*/React.createElement("button", {
     onClick: () => {
       update({
         vacation: false

@@ -1,3 +1,56 @@
+# DEPLOY - update 23 oct 2026 (patch 7) - RUTINA HOTEL
+
+## Ce s-a schimbat
+
+### 1. Vacation Mode = rutina de hotel pe benzi
+Vacation Mode exista deja si avea o rutina veche cu prosoape, mese si HIIT.
+A fost inlocuita complet cu 5 zile pe kitul Decathlon (tuburi + ancora usa + chingi glezna) si flotari.
+Nu mai trebuie un mod separat: **pornesti Vacation Mode si tab-ul PPL arata automat ziua de hotel.**
+
+| Zi | Hotel | Exercitii |
+|---|---|---|
+| Luni | PUSH (Hotel) | 8 |
+| Marti | PULL (Hotel) | 7 |
+| Miercuri | LEGS (Hotel) | 7 |
+| Joi | UPPER (Hotel) | 9 |
+| Vineri | LOWER (Hotel) | 7 |
+
+- Fiecare exercitiu are in descriere: unde pui ancora (sus / piept / jos), cat tub, ce inlocuieste din sala
+- Toate sunt `repsOnly` - logezi doar repetari, fara kg
+- Bifarea da XP si muscle XP normal (toate cele 34 de exercitii sunt mapate la grupe)
+- Fara penalizari cat e Vacation Mode activ, streak pastrat (ca inainte)
+- Plank, Russian Twists si Bulgarian Split Squat au ACELASI nume ca la sala -> istoric comun
+
+### 2. Bulgarian Split Squat reparat
+- Toate cele 3 locuri din alternative care spuneau "Bulgarian Split Squats" (plural) -> singular
+- Migrare `bssMergeV1`: istoricul plural (14kg din 21 oct) se uneste cronologic cu cel singular (4kg, 8kg); swap-ul din 21 oct si doneEx corectate
+- Ruleaza o singura data la primul load, flag dublu IndexedDB + localStorage
+
+### 3. Cable Woodchoppers
+Lipsea din MUSCLE_GROUPS core -> nu dadea muscle XP. Reparat.
+
+### 4. Banner
+"VACATION MODE / Penalties paused" -> "HOTEL / VACATION MODE / Rutina pe benzi activa in PPL - Fara penalizari - Streak pastrat"
+
+## Deploy
+1. Repo **azrael-cqp/LevelupV4** pe GitHub
+2. **Drag & drop** `app.compiled.js` peste fisierul existent - NU copy-paste din iOS
+3. Commit pe main, 2-3 min, deschide in **Safari privat**
+
+## Verificare (FA-O INAINTE SA PLECI LUNI)
+- Tab QUESTS -> porneste Vacation Mode -> banner nou "HOTEL / VACATION MODE"
+- Tab PPL -> Monday arata "PUSH (Hotel)" cu Decline Push-ups primul
+- Apasa pe un exercitiu -> descrierea spune unde pui ancora
+- Tab PPL -> Friday -> Bulgarian Split Squat -> "Last:" arata 14kg (istoricul unit)
+- Opreste Vacation Mode -> PPL revine la sala normala
+
+## Plan saptamana 26-30 oct
+- Duminica seara sau luni dimineata: Vacation Mode ON
+- Luni/Marti/Miercuri: hotel pe benzi, logezi repetarile ca de obicei
+- Joi dimineata: Vacation Mode OFF -> UPPER si LOWER normale la sala
+
+---
+
 # DEPLOY - update 13 oct 2026 (patch 6)
 
 ## Ce s-a schimbat
