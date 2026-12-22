@@ -47,7 +47,7 @@ async function loadFromIDB() {
 
 // ─── GOOGLE DRIVE SYNC (patch8) ───
 const DRIVE_CLIENT_ID = "1026048509007-u2sdbct8nc0h1b86ero9du5d4nmn6h8e.apps.googleusercontent.com";
-const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
+const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.readonly";
 const DRIVE_FILE_NAME = "solo-leveling-datos.json";
 const LSK = { enabled: "slv_drive_enabled", fileId: "slv_drive_fileId", token: "slv_drive_token", exp: "slv_drive_tokenExp", last: "slv_drive_lastSync", linked: "slv_drive_linked" };
 let _syncQuiet = false; // true while applying remote data -> no updatedAt stamp, no upload trigger
@@ -133,7 +133,7 @@ const Drive = {
   }
 };
 Drive.restoreToken();
-const SAVE_FIELDS = ["updatedAt", "level", "xp", "stats", "done", "doneEx", "doneW", "doneLessons", "totalXp", "qC", "streak", "wLog", "socialLog", "weightLog", "bookTitle", "bookPages", "bookRead", "bookLog", "muscleXp", "lastDailyReset", "lastWeeklyReset", "penaltyLog", "dailyLessonDone", "liftLog", "vacation", "activeBoss", "bossHistory", "sleepLog", "workoutCalendar", "exerciseSwaps", "plankLevel", "kbLevel", "agiUnlocked", "sleepFmtV2", "plankBwV1", "cleanupV4", "bssMergeV1"];
+const SAVE_FIELDS = ["updatedAt", "level", "xp", "stats", "done", "doneEx", "doneW", "doneLessons", "totalXp", "qC", "streak", "wLog", "socialLog", "weightLog", "bookTitle", "bookPages", "bookRead", "bookLog", "muscleXp", "lastDailyReset", "lastWeeklyReset", "penaltyLog", "dailyLessonDone", "liftLog", "vacation", "activeBoss", "bossHistory", "sleepLog", "workoutCalendar", "exerciseSwaps", "plankLevel", "kbLevel", "agiUnlocked", "sleepFmtV2", "plankBwV1", "cleanupV4", "bssMergeV1", "healthJudged"];
 const DEFAULT_STATE = {
   level: 1,
   xp: 0,
@@ -179,6 +179,7 @@ const DEFAULT_STATE = {
   lastDailyReset: null,
   lastWeeklyReset: null,
   penaltyLog: [],
+  healthJudged: [],
   dailyLessonDone: false,
   liftLog: {},
   vacation: false,
@@ -1056,28 +1057,7 @@ const BONUS_Q = [{
   stat: "VIT",
   xp: 10,
   icon: "💊",
-  desc: "Bifezi cand ai luat tot setul zilei.",
-  steps: [{
-    n: "11:00",
-    name: "Electroliti 1 scoop · Vitamine + B12 · Omega 3 (2 perle)",
-    time: "cu shake #1"
-  }, {
-    n: "PRE",
-    name: "Alpha Male 1 scoop · Collagen 1 scoop",
-    time: "inainte de antrenament"
-  }, {
-    n: "16:30",
-    name: "Moleking 1 pastila · Omega 3 (2 perle)",
-    time: "cu masa de orez"
-  }, {
-    n: "20:30",
-    name: "Magneziu · Omega 3 (2 perle)",
-    time: "cu shake #2"
-  }, {
-    n: "22:30",
-    name: "Melatonina",
-    time: "30 min inainte de culcare, tinta in pat la 23:00"
-  }]
+  desc: "Bifezi cand ai luat tot setul zilei."
 }, {
   id: "padel",
   label: "Padel",
@@ -1085,34 +1065,6 @@ const BONUS_Q = [{
   xp: 45,
   icon: "🎾",
   desc: "Tinta: 2x pe saptamana, fara zile fixe — bifezi in ziua in care ai jucat. Zona 1 la ~105 bpm, deci e NEAT, nu antrenament: nu incarca recuperarea de la forta. Doua sesiuni = ~1400 cal pe saptamana, mananca peste in zilele alea. Incalzeste gleznele si soldurile inainte — opriri bruste la 100kg. Daca se poate dimineata, mai bine: sesiunile de seara taie din somn."
-}, {
-  id: "mobility",
-  label: "Mobility 5 min (acasa)",
-  stat: "AGI",
-  xp: 15,
-  icon: "🤸",
-  desc: "Singura sursa de AGI. Seara, pe covor, fara echipament.",
-  steps: [{
-    n: "1",
-    name: "90/90 Hip Switch",
-    time: "90 secunde",
-    how: "Asezat pe podea, ambii genunchi indoiti la 90 grade — unul in fata, unul lateral. Roteste lent soldurile in partea cealalta, fara sa ridici fundul de pe podea. Inainte si inapoi, lent."
-  }, {
-    n: "2",
-    name: "Rotatii toracice",
-    time: "60 secunde",
-    how: "In patrupedie, o mana la ceafa. Roteste cotul in sus spre tavan cat poti, urmareste-l cu privirea. Coboara controlat sub piept. 8 repetari pe fiecare parte."
-  }, {
-    n: "3",
-    name: "Ankle Rocks",
-    time: "60 secunde",
-    how: "In fandare, genunchiul din fata impins peste varful piciorului, calcaiul LIPIT de podea. Balanseaza inainte si inapoi. 10 pe fiecare picior. Direct util la squat."
-  }, {
-    n: "4",
-    name: "Cat-Cow",
-    time: "60 secunde",
-    how: "In patrupedie. Inspira si lasa burta jos arcuind spatele, expira si rotunjeste coloana impingand spre tavan. Lent, 10 cicluri."
-  }]
 }];
 
 // Plank progression - built-in 4 levels. Cresti NIVELUL, nu timpul peste 60s.
@@ -3286,6 +3238,243 @@ function SleepLogger({
     }
   }, "\uD83D\uDCA4 LOG SLEEP"));
 }
+// ═══════════════════════════ HEALTH MODULE (patch10) ═══════════════════════════
+// Data comes from health-datos.json in Drive (written daily by Claude from Apple Health emails).
+const HEALTH_FILE_NAME = "health-datos.json";
+const HEALTH_LSK = "slv_health";
+const HEALTH_JUDGE_FROM = "2026-12-23"; // first day that is scored (no retro penalties)
+const HEALTH_T = { sleepMin: 420, bedtime: "23:00", steps: 8000, kcal: 600, bfGoal: 18 };
+const HEALTH_Q = [
+  { id: "h_sleep", m: "sleep", label: "Somn 7h+", icon: "😴", stat: "VIT", xp: 15 },
+  { id: "h_steps", m: "steps", label: "8000 pasi", icon: "👟", stat: "AGI", xp: 10 },
+  { id: "h_kcal", m: "kcal", label: "600 kcal active", icon: "🔥", stat: "STR", xp: 10 }
+];
+Drive.findHealth = async function () {
+  const q = encodeURIComponent("name='" + HEALTH_FILE_NAME + "' and trashed=false");
+  const r = await this.api("https://www.googleapis.com/drive/v3/files?spaces=drive&orderBy=modifiedTime%20desc&fields=files(id,modifiedTime)&q=" + q);
+  const j = await r.json();
+  return (j.files || [])[0] || null;
+};
+function hLoadCache() { try { const s = localStorage.getItem(HEALTH_LSK); return s ? JSON.parse(s) : null; } catch (e) { return null; } }
+function hSaveCache(H) { try { localStorage.setItem(HEALTH_LSK, JSON.stringify(H)); } catch (e) {} }
+function hIso(d) { return d.toISOString().slice(0, 10); }
+function hTodayKey() { const d = new Date(); return hIso(new Date(d.getTime() - d.getTimezoneOffset() * 60000)); }
+function hDayKeys(H, n) { if (!H || !H.days) return []; const k = Object.keys(H.days).sort(); return n ? k.slice(-n) : k; }
+function hFmtMin(m) { if (m == null) return "—"; const hh = Math.floor(m / 60), mm = Math.round(m % 60); return hh + "h" + (mm < 10 ? "0" : "") + mm; }
+function hBedLate(bed, target) { if (!bed) return false; const [bh, bm] = bed.split(":").map(Number); let t = bh * 60 + bm; if (t < 12 * 60) t += 24 * 60; const [th, tm] = (target || "23:00").split(":").map(Number); return t > th * 60 + tm + 30; }
+function hAvg(arr) { const a = arr.filter(x => typeof x === "number" && !isNaN(x)); return a.length ? a.reduce((s, x) => s + x, 0) / a.length : null; }
+function hLocalDateStr(iso) { const [y, m, d] = iso.split("-").map(Number); return new Date(y, m - 1, d, 12).toLocaleDateString(); }
+function hIsWeekend(iso) { const [y, m, d] = iso.split("-").map(Number); const w = new Date(y, m - 1, d, 12).getDay(); return w === 0 || w === 6; }
+function hPass(m, day, T) {
+  if (!day) return null;
+  if (m === "sleep") return day.sleep ? day.sleep.asleepMin >= T.sleepMin : null;
+  if (m === "steps") return (typeof day.steps === "number" && !day.stepsPartial) ? day.steps >= T.steps : null;
+  if (m === "kcal") return (typeof day.kcal === "number" && !day.kcalPartial) ? day.kcal >= T.kcal : null;
+  return null;
+}
+function hVal(m, day) {
+  if (!day) return "—";
+  if (m === "sleep") return day.sleep ? hFmtMin(day.sleep.asleepMin) : "—";
+  if (m === "steps") return typeof day.steps === "number" ? day.steps.toLocaleString("ro-RO") : "—";
+  if (m === "kcal") return typeof day.kcal === "number" ? Math.round(day.kcal) + " kcal" : "—";
+  return "—";
+}
+// Pure: merges health data into game state. Returns {changes, events}.
+function applyHealthToState(S, H) {
+  if (!H || !H.days) return { changes: {}, events: [] };
+  const T = Object.assign({}, HEALTH_T, H.targets || {});
+  const today = hTodayKey();
+  const events = [];
+  const changes = {};
+  // 1) sleepLog auto entries (date = wake-up morning)
+  let sl = (S.sleepLog || []).slice();
+  let slChanged = false;
+  for (const d of Object.keys(H.days)) {
+    const s = H.days[d].sleep; if (!s) continue;
+    const hours = Math.round(s.asleepMin / 60 * 100) / 100;
+    const i = sl.findIndex(x => x.date === d);
+    if (i >= 0) {
+      if (sl[i].auto && sl[i].hours === hours) continue;
+      if (!sl[i].auto) continue; // manual entry wins
+      sl[i] = Object.assign({}, sl[i], { hours, bed: s.bed, wake: s.wake, deep: s.deepMin, rem: s.remMin, awake: s.awakeMin });
+    } else sl.push({ date: d, hours, rating: 0, auto: true, bed: s.bed, wake: s.wake, deep: s.deepMin, rem: s.remMin, awake: s.awakeMin });
+    slChanged = true;
+  }
+  if (slChanged) changes.sleepLog = sl.sort((a, b) => a.date.localeCompare(b.date)).slice(-120);
+  // 2) weightLog auto entries from Fitdays (via Health)
+  let wl = (S.weightLog || []).slice();
+  let wlChanged = false;
+  for (const d of Object.keys(H.days)) {
+    const w = H.days[d].weight; if (typeof w !== "number") continue;
+    const ds = hLocalDateStr(d);
+    if (wl.some(x => x.iso === d || (x.date === ds && Math.abs((x.weight || 0) - w) < 0.05))) continue;
+    const bf = typeof H.days[d].bf === "number" ? H.days[d].bf : null;
+    wl.push({ date: ds, iso: d, weight: w, fat: bf, muscle: bf != null ? Math.round(w * (1 - bf / 100) * 10) / 10 : null, auto: true });
+    wlChanged = true; events.push("⚖️ " + w + "kg" + (bf != null ? " · " + bf + "% BF" : "") + " (Fitdays)");
+  }
+  if (wlChanged) changes.weightLog = wl;
+  // 3) auto quests: judge every finished day once
+  const judged = (S.healthJudged || []).slice();
+  let xp = S.xp, level = S.level, totalXp = S.totalXp;
+  const stats = Object.assign({}, S.stats);
+  const pl = (S.penaltyLog || []).slice();
+  let touched = false;
+  for (const d of Object.keys(H.days).sort()) {
+    if (d >= today || d < HEALTH_JUDGE_FROM) continue;
+    const day = H.days[d];
+    for (const q of HEALTH_Q) {
+      const key = d + ":" + q.m;
+      if (judged.includes(key)) continue;
+      const ok = hPass(q.m, day, T);
+      if (ok === null) continue; // data not in yet -> judge later
+      judged.push(key); touched = true;
+      if (ok) {
+        xp += q.xp; totalXp += q.xp; stats[q.stat] = (stats[q.stat] || 0) + 1;
+        while (xp >= getXp(level)) { xp -= getXp(level); level += 1; }
+        events.push("✅ " + q.icon + " " + q.label + " (" + d.slice(5) + ") +" + q.xp + "XP");
+      } else if (!hIsWeekend(d) && !S.vacation) {
+        xp -= q.xp; totalXp = Math.max(0, totalXp - q.xp);
+        if (xp < 0) { level = Math.max(1, level - 1); xp = Math.max(0, getXp(level) + xp); }
+        pl.push({ date: d, missed: 1, penalty: q.xp, type: "health", details: q.label + " · " + hVal(q.m, day) });
+        events.push("❌ " + q.icon + " " + q.label + " (" + d.slice(5) + ") -" + q.xp + "XP");
+      } else events.push("🌙 " + q.icon + " " + q.label + " (" + d.slice(5) + ") weekend, fara penalizare");
+    }
+  }
+  if (touched) Object.assign(changes, { healthJudged: judged.slice(-400), xp, level, totalXp, stats, penaltyLog: pl });
+  return { changes, events };
+}
+// ─── UI helpers ───
+const hC = React.createElement;
+const H_CARD = { background: "rgba(255,255,255,.025)", border: "1px solid rgba(255,255,255,.07)", borderRadius: 8, padding: "10px 12px" };
+function HMini({ label, value, sub, color, bar }) {
+  return hC("div", { style: Object.assign({}, H_CARD, { flex: "1 1 45%", minWidth: 130 }) },
+    hC("div", { style: { fontSize: 8, color: "#64748b", letterSpacing: 1 } }, label),
+    hC("div", { style: { fontSize: 18, fontWeight: 700, color: color || "#e2e8f0", marginTop: 2, fontFamily: "'Courier New',monospace" } }, value),
+    sub ? hC("div", { style: { fontSize: 9, color: "#94a3b8", marginTop: 2 } }, sub) : null,
+    bar != null ? hC("div", { style: { height: 4, background: "rgba(255,255,255,.06)", borderRadius: 2, marginTop: 6, overflow: "hidden" } },
+      hC("div", { style: { width: Math.max(2, Math.min(100, bar)) + "%", height: "100%", background: color || "#3b82f6", borderRadius: 2 } })) : null);
+}
+function HealthDash({ H, status, onRefresh, onOpen }) {
+  const T = Object.assign({}, HEALTH_T, (H && H.targets) || {});
+  const today = hTodayKey();
+  const yKey = hIso(new Date(Date.now() - 86400000 - new Date().getTimezoneOffset() * 60000));
+  const d0 = H && H.days ? H.days[today] : null;
+  const d1 = H && H.days ? H.days[yKey] : null;
+  const keys7 = hDayKeys(H, 7);
+  const sleepToday = d0 && d0.sleep ? d0.sleep : (d1 && d1.sleep ? d1.sleep : null);
+  const sleepLabel = d0 && d0.sleep ? "azi-noapte" : (d1 && d1.sleep ? "noaptea trecuta (ieri)" : "");
+  const hrvAvg = hAvg(keys7.map(k => H.days[k].hrv)), rhrAvg = hAvg(keys7.map(k => H.days[k].rhr));
+  const lastHrv = [...keys7].reverse().map(k => H.days[k].hrv).find(x => typeof x === "number");
+  const lastRhr = [...keys7].reverse().map(k => H.days[k].rhr).find(x => typeof x === "number");
+  const wKey = [...hDayKeys(H)].reverse().find(k => typeof H.days[k].weight === "number");
+  const wd = wKey ? H.days[wKey] : null;
+  const head = hC("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 } },
+    hC("div", { style: { fontSize: 10, color: "#f472b6", letterSpacing: 1, fontWeight: 700 } }, "💓 HEALTH · OURA / WATCH / FITDAYS"),
+    hC("div", { style: { display: "flex", gap: 6, alignItems: "center" } },
+      hC("span", { style: { fontSize: 8, color: status === "error" ? "#f87171" : "#475569" } }, status === "loading" ? "se incarca..." : status === "error" ? "eroare Drive" : H ? "date " + (H.asof || "").slice(5) : "fara date"),
+      hC("button", { onClick: onRefresh, style: { background: "rgba(244,114,182,.1)", border: "1px solid rgba(244,114,182,.3)", borderRadius: 5, color: "#f9a8d4", fontSize: 8, padding: "3px 7px", cursor: "pointer" } }, "↻"),
+      hC("button", { onClick: onOpen, style: { background: "rgba(255,255,255,.04)", border: "1px solid rgba(255,255,255,.1)", borderRadius: 5, color: "#94a3b8", fontSize: 8, padding: "3px 7px", cursor: "pointer" } }, "DETALII ▸")));
+  if (!H || !H.days) return hC("div", { style: { marginBottom: 14 } }, head, hC("div", { style: Object.assign({}, H_CARD, { fontSize: 10, color: "#64748b" }) }, "Conecteaza Drive (butonul de jos) ca sa vezi somnul, pasii si caloriile. Datele vin automat in fiecare dimineata."));
+  const late = sleepToday ? hBedLate(sleepToday.bed, T.bedtime) : false;
+  const sleepColor = sleepToday ? (sleepToday.asleepMin >= T.sleepMin ? "#4ade80" : sleepToday.asleepMin >= T.sleepMin - 60 ? "#fbbf24" : "#f87171") : "#64748b";
+  const stepsDay = d0 && typeof d0.steps === "number" ? d0 : d1;
+  const stepsIsToday = d0 && typeof d0.steps === "number";
+  const kcalDay = d0 && typeof d0.kcal === "number" ? d0 : d1;
+  const kcalIsToday = d0 && typeof d0.kcal === "number";
+  const leanKg = wd && typeof wd.bf === "number" ? wd.weight * (1 - wd.bf / 100) : null;
+  const goalKg = leanKg ? leanKg / (1 - T.bfGoal / 100) : null;
+  // yesterday's verdicts
+  const verdicts = HEALTH_Q.map(q => { const ok = hPass(q.m, d1, T); return hC("span", { key: q.id, style: { fontSize: 9, color: ok === null ? "#475569" : ok ? "#4ade80" : "#f87171", marginRight: 10 } }, q.icon, " ", hVal(q.m, d1), " ", ok === null ? "·" : ok ? "✓" : "✗"); });
+  return hC("div", { style: { marginBottom: 14 } }, head,
+    hC("div", { style: { display: "flex", flexWrap: "wrap", gap: 8 } },
+      hC(HMini, { label: "😴 SOMN " + sleepLabel.toUpperCase(), value: sleepToday ? hFmtMin(sleepToday.asleepMin) : "—", color: sleepColor,
+        sub: sleepToday ? ("in pat " + sleepToday.bed + (late ? " ⚠️" : "") + " → " + sleepToday.wake + " · deep " + hFmtMin(sleepToday.deepMin) + " · REM " + hFmtMin(sleepToday.remMin)) : "fara date Oura",
+        bar: sleepToday ? sleepToday.asleepMin / T.sleepMin * 100 : 0 }),
+      hC(HMini, { label: "👟 PASI " + (stepsIsToday ? "AZI" : "IERI"), value: stepsDay && typeof stepsDay.steps === "number" ? stepsDay.steps.toLocaleString("ro-RO") : "—",
+        color: stepsDay && stepsDay.steps >= T.steps ? "#4ade80" : "#93c5fd", sub: "tinta " + T.steps.toLocaleString("ro-RO") + (d1 && typeof d1.steps === "number" && stepsIsToday ? " · ieri " + d1.steps.toLocaleString("ro-RO") : ""),
+        bar: stepsDay && stepsDay.steps ? stepsDay.steps / T.steps * 100 : 0 }),
+      hC(HMini, { label: "🔥 KCAL ACTIVE " + (kcalIsToday ? "AZI" : "IERI"), value: kcalDay && typeof kcalDay.kcal === "number" ? Math.round(kcalDay.kcal) : "—",
+        color: kcalDay && kcalDay.kcal >= T.kcal ? "#4ade80" : "#fb923c", sub: "tinta " + T.kcal + (d1 && typeof d1.kcal === "number" && kcalIsToday ? " · ieri " + Math.round(d1.kcal) : ""),
+        bar: kcalDay && kcalDay.kcal ? kcalDay.kcal / T.kcal * 100 : 0 }),
+      hC(HMini, { label: "❤️ PULS REPAUS · HRV", value: (lastRhr != null ? lastRhr : "—") + " · " + (lastHrv != null ? Math.round(lastHrv) : "—"),
+        color: lastRhr != null && lastRhr <= 65 ? "#4ade80" : lastRhr != null && lastRhr >= 78 ? "#f87171" : "#e2e8f0",
+        sub: "medie 7z: " + (rhrAvg != null ? Math.round(rhrAvg) + " bpm" : "—") + " · HRV " + (hrvAvg != null ? Math.round(hrvAvg) + " ms" : "—") }),
+      wd ? hC(HMini, { label: "⚖️ CANTAR " + wKey.slice(5).replace("-", "/"), value: wd.weight + " kg" + (typeof wd.bf === "number" ? " · " + wd.bf + "%" : ""), color: "#c4b5fd",
+        sub: goalKg ? "→ " + T.bfGoal + "% BF ≈ " + goalKg.toFixed(1) + " kg · mai sunt " + Math.max(0, wd.weight - goalKg).toFixed(1) + " kg" : "", bar: typeof wd.bf === "number" ? (30 - wd.bf) / (30 - T.bfGoal) * 100 : 0 }) : null),
+    hC("div", { style: { marginTop: 8, fontSize: 9, color: "#64748b" } }, "IERI " + yKey.slice(5).replace("-", "/") + ": ", verdicts));
+}
+// SVG bar/line chart
+function HChart({ keys, series, max, target, h, fmt, labels }) {
+  const W = 320, HH = h || 70, pad = 4, n = Math.max(1, keys.length), bw = (W - pad * 2) / n;
+  const vmax = Math.max(max || 0, ...series.flatMap(s => s.vals.filter(v => typeof v === "number")), 1);
+  const y = v => HH - 11 - (v / vmax) * (HH - 11 - pad - 10);
+  const els = [];
+  series.forEach((s, si) => {
+    if (s.type === "line") {
+      const pts = s.vals.map((v, i) => typeof v === "number" ? [pad + bw * i + bw / 2, y(v)] : null).filter(Boolean);
+      if (pts.length > 1) els.push(hC("polyline", { key: "l" + si, points: pts.map(p => p.join(",")).join(" "), fill: "none", stroke: s.color, strokeWidth: 2, strokeLinejoin: "round" }));
+      pts.forEach((p, i) => els.push(hC("circle", { key: "c" + si + i, cx: p[0], cy: p[1], r: 2.5, fill: s.color })));
+    } else {
+      s.vals.forEach((v, i) => {
+        if (typeof v !== "number") return;
+        const base = s.stackOn ? s.stackOn[i] || 0 : 0;
+        const x = pad + bw * i + bw * 0.15, w = bw * 0.7;
+        const y1 = y(base + v), y0 = y(base);
+        els.push(hC("rect", { key: "r" + si + i, x, y: y1, width: w, height: Math.max(0.5, y0 - y1), fill: s.color, rx: 1.5, opacity: s.partial && s.partial[i] ? 0.45 : 1 }));
+      });
+    }
+  });
+  if (target) els.push(hC("line", { key: "t", x1: pad, x2: W - pad, y1: y(target), y2: y(target), stroke: "#fbbf24", strokeDasharray: "3 3", strokeWidth: 1, opacity: .8 }));
+  const top = series[0].vals.map((v, i) => { let tot = 0; series.forEach(s => { if (s.type !== "line" && typeof s.vals[i] === "number") tot = Math.max(tot, (s.stackOn ? s.stackOn[i] || 0 : 0) + s.vals[i]); }); return tot; });
+  keys.forEach((k, i) => {
+    const t = top[i] || (typeof series[0].vals[i] === "number" ? series[0].vals[i] : null);
+    if (t != null && fmt) els.push(hC("text", { key: "v" + i, x: pad + bw * i + bw / 2, y: Math.max(8, y(t) - 3), fontSize: 7, fill: "#94a3b8", textAnchor: "middle", fontFamily: "'Courier New',monospace" }, fmt(t, i)));
+    els.push(hC("text", { key: "k" + i, x: pad + bw * i + bw / 2, y: HH - 1, fontSize: 6.5, fill: "#475569", textAnchor: "middle" }, labels ? labels[i] : k.slice(8)));
+  });
+  return hC("svg", { viewBox: "0 0 " + W + " " + HH, style: { width: "100%", height: "auto", display: "block" } }, els);
+}
+function HealthTab({ H, status, onRefresh, judged }) {
+  const [range, setRange] = React.useState(14);
+  const T = Object.assign({}, HEALTH_T, (H && H.targets) || {});
+  if (!H || !H.days) return hC("div", { style: Object.assign({}, H_CARD, { fontSize: 11, color: "#94a3b8" }) }, "Nu sunt date Health inca. Conecteaza Drive din butonul de jos, apoi apasa ↻.");
+  const keys = hDayKeys(H, range);
+  const D = keys.map(k => H.days[k]);
+  const lab = keys.map(k => k.slice(8) + "/" + k.slice(5, 7));
+  const sec = (title, sub, body) => hC("div", { style: Object.assign({}, H_CARD, { marginBottom: 10 }) },
+    hC("div", { style: { display: "flex", justifyContent: "space-between", marginBottom: 4 } },
+      hC("span", { style: { fontSize: 10, color: "#f9a8d4", letterSpacing: 1, fontWeight: 700 } }, title),
+      hC("span", { style: { fontSize: 8, color: "#64748b" } }, sub)), body);
+  const sleepVals = D.map(d => d.sleep ? d.sleep.asleepMin / 60 : null);
+  const deep = D.map(d => d.sleep ? d.sleep.deepMin / 60 : null), rem = D.map(d => d.sleep ? d.sleep.remMin / 60 : null), core = D.map(d => d.sleep ? d.sleep.coreMin / 60 : null);
+  const stackRem = deep.map(v => v || 0), stackCore = deep.map((v, i) => (v || 0) + (rem[i] || 0));
+  const avgSleep = hAvg(sleepVals), avgSteps = hAvg(D.map(d => d.stepsPartial ? null : d.steps)), avgKcal = hAvg(D.map(d => d.kcalPartial ? null : d.kcal));
+  const lateNights = D.filter(d => d.sleep && hBedLate(d.sleep.bed, T.bedtime)).length;
+  const wKeys = hDayKeys(H).filter(k => typeof H.days[k].weight === "number").slice(-10);
+  return hC("div", null,
+    hC("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 } },
+      hC("div", null, hC("div", { style: { fontSize: 12, color: "#f472b6", fontWeight: 700, letterSpacing: 1 } }, "💓 HEALTH"), hC("div", { style: { fontSize: 8, color: "#64748b" } }, "Apple Health → Drive → aici, automat la 07:30 · date pana la " + (H.asof || "?"))),
+      hC("div", { style: { display: "flex", gap: 4 } }, [7, 14, 30].map(r => hC("button", { key: r, onClick: () => setRange(r), style: { background: range === r ? "rgba(244,114,182,.15)" : "rgba(255,255,255,.03)", border: "1px solid " + (range === r ? "rgba(244,114,182,.4)" : "rgba(255,255,255,.08)"), color: range === r ? "#f9a8d4" : "#64748b", borderRadius: 5, fontSize: 8, padding: "3px 7px", cursor: "pointer" } }, r + "z")),
+        hC("button", { onClick: onRefresh, style: { background: "rgba(244,114,182,.1)", border: "1px solid rgba(244,114,182,.3)", borderRadius: 5, color: "#f9a8d4", fontSize: 8, padding: "3px 7px", cursor: "pointer" } }, status === "loading" ? "..." : "↻"))),
+    sec("😴 SOMN", "medie " + (avgSleep != null ? hFmtMin(avgSleep * 60) : "—") + " · tinta 7h · " + lateNights + " nopti culcat dupa 23:30",
+      hC("div", null, hC(HChart, { keys, labels: lab, max: 9, target: T.sleepMin / 60, h: 80, fmt: v => v.toFixed(1),
+        series: [{ vals: deep, color: "#4338ca" }, { vals: rem, color: "#c084fc", stackOn: stackRem }, { vals: core, color: "#60a5fa", stackOn: stackCore }] }),
+        hC("div", { style: { display: "flex", gap: 10, fontSize: 8, color: "#64748b", marginTop: 4 } }, hC("span", { style: { color: "#6366f1" } }, "■ deep"), hC("span", { style: { color: "#c084fc" } }, "■ REM"), hC("span", { style: { color: "#60a5fa" } }, "■ core"), hC("span", { style: { color: "#fbbf24" } }, "- - tinta")),
+        hC("div", { style: { display: "flex", flexWrap: "wrap", gap: 4, marginTop: 6 } }, keys.slice(-7).map((k, i) => { const s = H.days[k].sleep; if (!s) return null; const late = hBedLate(s.bed, T.bedtime); return hC("span", { key: k, style: { fontSize: 8, padding: "2px 6px", borderRadius: 4, background: "rgba(255,255,255,.04)", color: late ? "#f87171" : "#94a3b8" } }, k.slice(8) + "/" + k.slice(5, 7) + " " + s.bed + "→" + s.wake + (late ? " ⚠️" : "")); })))),
+    sec("👟 PASI", "medie " + (avgSteps != null ? Math.round(avgSteps).toLocaleString("ro-RO") : "—") + " · tinta " + T.steps.toLocaleString("ro-RO"),
+      hC(HChart, { keys, labels: lab, target: T.steps, fmt: v => (v / 1000).toFixed(1) + "k", series: [{ vals: D.map(d => typeof d.steps === "number" ? d.steps : null), color: "#3b82f6", partial: D.map(d => !!d.stepsPartial) }] })),
+    sec("🔥 KCAL ACTIVE", "medie " + (avgKcal != null ? Math.round(avgKcal) : "—") + " · tinta " + T.kcal,
+      hC(HChart, { keys, labels: lab, target: T.kcal, fmt: v => Math.round(v), series: [{ vals: D.map(d => typeof d.kcal === "number" ? d.kcal : null), color: "#fb923c", partial: D.map(d => !!d.kcalPartial) }] })),
+    sec("❤️ PULS REPAUS · HRV", "puls mai mic + HRV mai mare = recuperare mai buna",
+      hC("div", null, hC(HChart, { keys, labels: lab, max: 90, h: 70, fmt: v => Math.round(v), series: [{ type: "line", vals: D.map(d => typeof d.rhr === "number" ? d.rhr : null), color: "#f87171" }] }),
+        hC(HChart, { keys, labels: lab, max: 60, h: 60, fmt: v => Math.round(v), series: [{ type: "line", vals: D.map(d => typeof d.hrv === "number" ? d.hrv : null), color: "#4ade80" }] }),
+        hC("div", { style: { display: "flex", gap: 10, fontSize: 8, color: "#64748b", marginTop: 2 } }, hC("span", { style: { color: "#f87171" } }, "— puls repaus (bpm)"), hC("span", { style: { color: "#4ade80" } }, "— HRV (ms)")))),
+    wKeys.length ? sec("⚖️ CANTAR (Fitdays)", "tinta " + T.bfGoal + "% BF",
+      hC("div", null, wKeys.slice().reverse().map(k => { const d = H.days[k]; return hC("div", { key: k, style: { display: "flex", justifyContent: "space-between", fontSize: 10, padding: "4px 0", borderBottom: "1px solid rgba(255,255,255,.04)" } }, hC("span", { style: { color: "#64748b" } }, k), hC("span", { style: { color: "#e2e8f0" } }, d.weight + " kg"), hC("span", { style: { color: typeof d.bf === "number" && d.bf <= T.bfGoal ? "#4ade80" : "#c4b5fd" } }, typeof d.bf === "number" ? d.bf + "% BF" : "—")); }))) : null,
+    sec("⚔️ QUEST-URI AUTOMATE", "judecate a doua zi, cand vin datele · fara penalizare in weekend",
+      hC("div", null, HEALTH_Q.map(q => hC("div", { key: q.id, style: { fontSize: 10, color: "#94a3b8", padding: "3px 0" } }, q.icon, " ", q.label, " · +", q.xp, " XP ", q.stat, " / -", q.xp, " daca nu")),
+        hC("div", { style: { fontSize: 8, color: "#475569", marginTop: 4 } }, (judged || []).length + " verdicte date · incepand cu " + HEALTH_JUDGE_FROM))));
+}
+
 function App() {
   const [loaded, setLoaded] = useState(false);
   const [_v, _fv] = useState(0);
@@ -3336,6 +3525,9 @@ function App() {
   const [showWarmup, setShowWarmup] = useState(false);
   const [showCooldown, setShowCooldown] = useState(false);
   const [tab, setTab] = useState("quests");
+  const [health, setHealth] = useState(hLoadCache());
+  const [healthStatus, setHealthStatus] = useState("idle");
+  const healthBusy = useRef(false);
   // ─── DRIVE SYNC state (patch8) ───
   const [syncStatus, setSyncStatus] = useState(Drive.enabled() ? (Drive.hasToken() ? "connecting" : "reconnect") : "off");
   const [syncConflict, setSyncConflict] = useState(null);
@@ -3483,6 +3675,39 @@ function App() {
     };
     r.readAsText(file);
   };
+  // ─── HEALTH (patch10): read health-datos.json from Drive, apply to state ───
+  const applyHealthNow = H => {
+    const r = applyHealthToState(g.current, H);
+    if (Object.keys(r.changes).length) update(r.changes);
+    if (r.events.length) setTimeout(() => setNotif(r.events.slice(0, 3).join("  ")), 700);
+  };
+  const healthRefresh = async force => {
+    if (!Drive.enabled() || !Drive.hasToken()) { if (force) setNotif("☁️ Conecteaza Drive mai intai (butonul de jos)"); return; }
+    if (healthBusy.current) return;
+    const cache = hLoadCache();
+    if (!force && cache && cache._fetchedAt && Date.now() - cache._fetchedAt < 20 * 60000) { applyHealthNow(cache); return; }
+    healthBusy.current = true; setHealthStatus("loading");
+    try {
+      const f = await Drive.findHealth();
+      if (!f) { setHealthStatus("error"); if (force) setNotif("❌ health-datos.json nu exista in Drive"); return; }
+      const H = await Drive.download(f.id);
+      if (!H || !H.days) throw new Error("BAD_HEALTH");
+      H._fetchedAt = Date.now(); hSaveCache(H); setHealth(H); setHealthStatus("ok");
+      applyHealthNow(H);
+      if (force) setNotif("💓 Health actualizat · date pana la " + (H.asof || "?"));
+    } catch (e) {
+      console.warn("health", e); setHealthStatus("error");
+      const msg = String(e.message || e);
+      if (msg === "HTTP_403" || msg === "HTTP_401" || msg === "NO_TOKEN") { Drive.clearToken(); setSyncStatus("reconnect"); setNotif("⚠️ Drive are nevoie de permisiune noua de citire: apasa RECONECTARE DRIVE"); }
+      else if (force) setNotif("❌ Health: " + msg);
+    } finally { healthBusy.current = false; }
+  };
+  useEffect(() => { if (loaded) healthRefresh(false); }, [loaded, syncStatus]);
+  useEffect(() => {
+    const onVisH = () => { if (document.visibilityState === "visible" && loaded) healthRefresh(false); };
+    document.addEventListener("visibilitychange", onVisH);
+    return () => document.removeEventListener("visibilitychange", onVisH);
+  }, [loaded]);
   // upload a few seconds after any local save
   useEffect(() => {
     Drive.onSave = () => {
@@ -3847,9 +4072,11 @@ function App() {
     const today = new Date().toISOString().slice(0, 10);
     const sl = g.current.sleepLog || [];
     const yKey = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
-    const sleptLogged = sl.some(s => s.date === yKey || s.date === today);
+    const _Hc = hLoadCache();
+    const _hd = _Hc && _Hc.days ? _Hc.days : {};
+    const sleptLogged = sl.some(s => s.date === yKey || s.date === today) || !!((_hd[today] && _hd[today].sleep) || (_hd[yKey] && _hd[yKey].sleep));
     // Sleep reminder once per day, if not logged
-    if (g.current._lastSleepReminder !== today && !sleptLogged) {
+    if (g.current._lastSleepReminder !== today && !sleptLogged && !Drive.enabled()) {
       g.current._lastSleepReminder = today;
       setTimeout(() => setReminderModal("sleep"), 800);
       return;
@@ -3857,12 +4084,13 @@ function App() {
       g.current._lastSleepReminder = today;
     }
     // Thursday weight+BF reminder (getDay 4 = Thursday)
-    if (new Date().getDay() === 4) {
+    if (false && new Date().getDay() === 4) {
       const wl = (g.current.weightLog || []).filter(w => {
         const d = new Date().toLocaleDateString();
         return w.date === d;
       });
-      if (g.current._lastWeightReminder !== today && wl.length === 0) {
+      const _hw = _hd[today] && typeof _hd[today].weight === "number";
+      if (g.current._lastWeightReminder !== today && wl.length === 0 && !_hw) {
         g.current._lastWeightReminder = today;
         setTimeout(() => setReminderModal("weight"), 800);
       }
@@ -4533,6 +4761,10 @@ function App() {
     k: "progress",
     i: "📈",
     l: "STATS"
+  }, {
+    k: "vitals",
+    i: "💓",
+    l: "HEALTH"
   }, {
     k: "health",
     i: "⚖️",
@@ -5230,7 +5462,7 @@ function App() {
       fontFamily: "'Courier New',monospace",
       textAlign: "center"
     }
-  }, "\uD83C\uDFD6\uFE0F Tap to enable vacation mode"), tab === "quests" && /*#__PURE__*/React.createElement("div", null, g.current.activeBoss && g.current.activeBoss.bossQuests && g.current.activeBoss.bossQuests.length > 0 && /*#__PURE__*/React.createElement("div", {
+  }, "\uD83C\uDFD6\uFE0F Tap to enable vacation mode"), tab === "quests" && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement(HealthDash, { H: health, status: healthStatus, onRefresh: () => healthRefresh(true), onOpen: () => setTab("vitals") }), g.current.activeBoss && g.current.activeBoss.bossQuests && g.current.activeBoss.bossQuests.length > 0 && /*#__PURE__*/React.createElement("div", {
     style: {
       background: "linear-gradient(135deg,rgba(239,68,68,.1),rgba(168,85,247,.06))",
       border: "1px solid rgba(239,68,68,.3)",
@@ -7457,6 +7689,7 @@ function App() {
       }
     }), /*#__PURE__*/React.createElement("span", null, "More")));
   })(), (() => {
+    if (health && health.days) return null;
     const sleepLog = g.current.sleepLog || [];
     const last7 = sleepLog.slice(-7);
     const avgH = last7.length ? fmtSleep(last7.reduce((s, x) => s + x.hours, 0) / last7.length) : "--";
@@ -8023,7 +8256,7 @@ function App() {
         textAlign: "center"
       }
     }, "Schedule: Mon=Investing \xB7 Tue=AI \xB7 Wed=Mindset \xB7 Thu=Training \xB7 Fri=Sales \xB7 Sat=Trends \xB7 Sun=Business"));
-  })(), null), tab === "social" && false, tab === "health" && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+  })(), null), tab === "social" && false, tab === "vitals" && /*#__PURE__*/React.createElement(HealthTab, { H: health, status: healthStatus, onRefresh: () => healthRefresh(true), judged: S.healthJudged || [] }), tab === "health" && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
     style: {
       background: "linear-gradient(135deg,rgba(34,197,94,.08),rgba(59,130,246,.05))",
       border: "1px solid rgba(34,197,94,.2)",
@@ -8806,13 +9039,13 @@ function App() {
       gap: 10
     }
   }, /*#__PURE__*/React.createElement("button", {
-    onClick: manualSave,
+    onClick: () => { driveConnect(); setTimeout(() => healthRefresh(true), 2500); },
     style: {
       flex: 1,
       maxWidth: 440,
       padding: "12px 20px",
-      background: dirty ? "linear-gradient(135deg,rgba(245,158,11,.25),rgba(245,158,11,.12))" : "linear-gradient(135deg,rgba(34,197,94,.15),rgba(34,197,94,.06))",
-      border: dirty ? "1px solid rgba(245,158,11,.4)" : "1px solid rgba(34,197,94,.3)",
+      background: (syncStatus !== "synced") ? "linear-gradient(135deg,rgba(245,158,11,.25),rgba(245,158,11,.12))" : "linear-gradient(135deg,rgba(34,197,94,.15),rgba(34,197,94,.06))",
+      border: (syncStatus !== "synced") ? "1px solid rgba(245,158,11,.4)" : "1px solid rgba(34,197,94,.3)",
       borderRadius: 8,
       cursor: "pointer",
       display: "flex",
@@ -8825,14 +9058,14 @@ function App() {
     style: {
       fontSize: 16
     }
-  }, dirty ? "⚠️" : "💾"), /*#__PURE__*/React.createElement("span", {
+  }, syncStatus === "synced" ? "☁️" : "🔄"), /*#__PURE__*/React.createElement("span", {
     style: {
       fontSize: 12,
-      color: dirty ? "#fbbf24" : "#86efac",
+      color: (syncStatus !== "synced") ? "#fbbf24" : "#86efac",
       letterSpacing: 1,
       fontWeight: 700
     }
-  }, dirty ? "UNSAVED — TAP TO SAVE" : "SAVE PROGRESS"))), lastSaved && /*#__PURE__*/React.createElement("div", {
+  }, syncStatus === "synced" ? "DRIVE OK \u00B7 RECONECTARE" : "RECONECTARE DRIVE"))), lastSaved && /*#__PURE__*/React.createElement("div", {
     style: {
       position: "fixed",
       bottom: 56,
