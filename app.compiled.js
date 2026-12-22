@@ -97,9 +97,13 @@ const Drive = {
   },
   async findFile() {
     const q = encodeURIComponent("name='" + DRIVE_FILE_NAME + "' and trashed=false");
-    const r = await this.api("https://www.googleapis.com/drive/v3/files?spaces=drive&fields=files(id,modifiedTime)&q=" + q);
+    const r = await this.api("https://www.googleapis.com/drive/v3/files?spaces=drive&orderBy=modifiedTime%20desc&fields=files(id,modifiedTime)&q=" + q);
     const j = await r.json();
-    return (j.files && j.files[0]) || null;
+    const files = (j.files || []);
+    for (let i = 1; i < files.length; i++) { // duplicates from an earlier race -> trash the older ones
+      try { await this.api("https://www.googleapis.com/drive/v3/files/" + files[i].id, { method: "DELETE" }); } catch (e) {}
+    }
+    return files[0] || null;
   },
   async download(id) {
     const r = await this.api("https://www.googleapis.com/drive/v3/files/" + id + "?alt=media");
@@ -3377,6 +3381,9 @@ function App() {
     opts = opts || {};
     if (!Drive.enabled()) return;
     if (!Drive.hasToken()) { setSyncStatus("reconnect"); return; }
+    if (syncBusy.current) { syncPending.current = true; return; }
+    syncBusy.current = true;
+    clearTimeout(syncTimer.current);
     setSyncStatus("connecting");
     try {
       const file = await Drive.findFile();
@@ -3415,6 +3422,9 @@ function App() {
     } catch (e) {
       console.warn("Drive link", e);
       setSyncStatus(String(e.message) === "NO_TOKEN" ? "reconnect" : "error");
+    } finally {
+      syncBusy.current = false;
+      if (syncPending.current && Drive.hasToken()) setTimeout(driveUploadNow, 1500);
     }
   };
   const driveConnect = async () => {
