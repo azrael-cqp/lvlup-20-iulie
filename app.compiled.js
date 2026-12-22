@@ -18,11 +18,12 @@ function openDB() {
 }
 async function saveToIDB(data) {
   try {
+    if (!_syncQuiet && data && typeof data === "object") data.updatedAt = new Date().toISOString();
     const db = await openDB();
     return new Promise((res, rej) => {
       const tx = db.transaction(STORE, "readwrite");
       tx.objectStore(STORE).put(data, DATA_KEY);
-      tx.oncomplete = () => res(true);
+      tx.oncomplete = () => { res(true); if (!_syncQuiet && Drive.onSave) { try { Drive.onSave(); } catch (e) {} } };
       tx.onerror = () => rej(tx.error);
     });
   } catch (e) {
@@ -43,7 +44,92 @@ async function loadFromIDB() {
     return null;
   }
 }
-const SAVE_FIELDS = ["level", "xp", "stats", "done", "doneEx", "doneW", "doneLessons", "totalXp", "qC", "streak", "wLog", "socialLog", "weightLog", "bookTitle", "bookPages", "bookRead", "bookLog", "muscleXp", "lastDailyReset", "lastWeeklyReset", "penaltyLog", "dailyLessonDone", "liftLog", "vacation", "activeBoss", "bossHistory", "sleepLog", "workoutCalendar", "exerciseSwaps", "plankLevel", "kbLevel", "agiUnlocked", "sleepFmtV2", "plankBwV1", "cleanupV4", "bssMergeV1"];
+
+// ─── GOOGLE DRIVE SYNC (patch8) ───
+const DRIVE_CLIENT_ID = "1026048509007-u2sdbct8nc0h1b86ero9du5d4nmn6h8e.apps.googleusercontent.com";
+const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
+const DRIVE_FILE_NAME = "solo-leveling-datos.json";
+const LSK = { enabled: "slv_drive_enabled", fileId: "slv_drive_fileId", token: "slv_drive_token", exp: "slv_drive_tokenExp", last: "slv_drive_lastSync", linked: "slv_drive_linked" };
+let _syncQuiet = false; // true while applying remote data -> no updatedAt stamp, no upload trigger
+const Drive = {
+  token: null, exp: 0, tokenClient: null, _gis: null, onSave: null,
+  ls(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  lss(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} },
+  enabled() { return this.ls(LSK.enabled) === "1"; },
+  restoreToken() { const t = this.ls(LSK.token), e = +this.ls(LSK.exp) || 0; if (t && e > Date.now() + 60000) { this.token = t; this.exp = e; } },
+  hasToken() { return !!this.token && this.exp > Date.now() + 60000; },
+  clearToken() { this.token = null; this.exp = 0; this.lss(LSK.token, null); this.lss(LSK.exp, null); },
+  loadGIS() {
+    if (this._gis) return this._gis;
+    this._gis = new Promise((res, rej) => {
+      if (window.google && google.accounts && google.accounts.oauth2) return res();
+      const s = document.createElement("script");
+      s.src = "https://accounts.google.com/gsi/client"; s.async = true;
+      s.onload = () => res(); s.onerror = () => { this._gis = null; rej(new Error("GIS_LOAD")); };
+      document.head.appendChild(s);
+      setTimeout(() => rej(new Error("GIS_TIMEOUT")), 10000);
+    });
+    return this._gis;
+  },
+  // interactive=false: only a cached, still-valid token (no popup, safe at startup)
+  async getToken(interactive) {
+    if (this.hasToken()) return this.token;
+    if (!interactive) throw new Error("NO_TOKEN");
+    await this.loadGIS();
+    if (!this.tokenClient) this.tokenClient = google.accounts.oauth2.initTokenClient({ client_id: DRIVE_CLIENT_ID, scope: DRIVE_SCOPE, callback: () => {} });
+    return new Promise((res, rej) => {
+      this.tokenClient.callback = r => {
+        if (r && r.access_token) {
+          this.token = r.access_token; this.exp = Date.now() + ((r.expires_in || 3600) * 1000);
+          this.lss(LSK.token, this.token); this.lss(LSK.exp, String(this.exp)); res(this.token);
+        } else rej(new Error((r && r.error) || "NO_TOKEN"));
+      };
+      this.tokenClient.error_callback = e => rej(new Error((e && e.type) || "AUTH_ERROR"));
+      try { this.tokenClient.requestAccessToken({ prompt: "" }); } catch (e) { rej(e); }
+    });
+  },
+  async api(url, opts, retry) {
+    const tok = await this.getToken(false);
+    const r = await fetch(url, Object.assign({}, opts || {}, { headers: Object.assign({}, (opts && opts.headers) || {}, { Authorization: "Bearer " + tok }) }));
+    if (r.status === 401) { this.clearToken(); throw new Error("NO_TOKEN"); }
+    if (!r.ok) throw new Error("HTTP_" + r.status);
+    return r;
+  },
+  async findFile() {
+    const q = encodeURIComponent("name='" + DRIVE_FILE_NAME + "' and trashed=false");
+    const r = await this.api("https://www.googleapis.com/drive/v3/files?spaces=drive&fields=files(id,modifiedTime)&q=" + q);
+    const j = await r.json();
+    return (j.files && j.files[0]) || null;
+  },
+  async download(id) {
+    const r = await this.api("https://www.googleapis.com/drive/v3/files/" + id + "?alt=media");
+    return r.json();
+  },
+  buildMultipart(meta, body, boundary) {
+    return "--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + meta + "\r\n--" + boundary + "\r\nContent-Type: application/json\r\n\r\n" + body + "\r\n--" + boundary + "--";
+  },
+  async upload(data) {
+    const body = JSON.stringify(data);
+    let id = this.ls(LSK.fileId);
+    if (id) {
+      try {
+        await this.api("https://www.googleapis.com/upload/drive/v3/files/" + id + "?uploadType=media", { method: "PATCH", headers: { "Content-Type": "application/json" }, body });
+        return id;
+      } catch (e) {
+        if (String(e.message) !== "HTTP_404") throw e;
+        id = null; this.lss(LSK.fileId, null);
+      }
+    }
+    const boundary = "slv_" + Date.now();
+    const mp = this.buildMultipart(JSON.stringify({ name: DRIVE_FILE_NAME, mimeType: "application/json" }), body, boundary);
+    const r = await this.api("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id", { method: "POST", headers: { "Content-Type": "multipart/related; boundary=" + boundary }, body: mp });
+    const j = await r.json();
+    this.lss(LSK.fileId, j.id);
+    return j.id;
+  }
+};
+Drive.restoreToken();
+const SAVE_FIELDS = ["updatedAt", "level", "xp", "stats", "done", "doneEx", "doneW", "doneLessons", "totalXp", "qC", "streak", "wLog", "socialLog", "weightLog", "bookTitle", "bookPages", "bookRead", "bookLog", "muscleXp", "lastDailyReset", "lastWeeklyReset", "penaltyLog", "dailyLessonDone", "liftLog", "vacation", "activeBoss", "bossHistory", "sleepLog", "workoutCalendar", "exerciseSwaps", "plankLevel", "kbLevel", "agiUnlocked", "sleepFmtV2", "plankBwV1", "cleanupV4", "bssMergeV1"];
 const DEFAULT_STATE = {
   level: 1,
   xp: 0,
@@ -184,17 +270,17 @@ const PPL = {
       rest: 150,
       desc: "In picioare, bara la nivelul umerilor. Impinge drept deasupra capului, blocheaza cotul sus. Abdomen contractat tot setul, fara arcuire lombara."
     }, {
-      name: "Cable Flyes",
+      name: "Pec Deck",
       sets: "3×12-15",
       muscle: "Chest",
       rest: 75,
-      desc: "⭐ VOLUM PIEPT. Cablurile la nivelul umerilor. Adu manerele in fata pieptului ca o imbratisare, strange puternic 1s la mijloc. Tensiune constanta — nu lasa greutatea sa cada."
+      desc: "⭐ VOLUM PIEPT. SWAP TEMPORAR (dec 2026, 4-6 sapt) in locul Cable Flyes, care stagna la 17.5-20kg din iunie. Spatele lipit de spatar, coatele la nivelul pieptului, strange 1s la mijloc, negativ lent 2s. Incepe cu greutate la care faci 15 curat."
     }, {
       name: "Lateral Raises",
-      sets: "3×12-15",
+      sets: "3×12-15 · tempo 3s",
       muscle: "Side Delts",
       rest: 60,
-      desc: "Ganterele pe langa corp. Ridica lateral pana la nivelul umerilor, cot usor indoit. Greutati mici, control total — fara balans din solduri."
+      desc: "RESET TEMPORAR (dec 2026, 4-6 sapt): 10kg, coborare in 3 secunde numarate, 1s sus. Nu urci greutatea pana nu faci 3×15 cu tempo curat. Blocat la 12-14 din iulie — problema nu e forta, e balansul. Alternativa: la cablu, un brat."
     }, {
       name: "Tricep Pushdowns",
       sets: "3×12-15",
@@ -338,11 +424,11 @@ const PPL = {
       rest: 120,
       desc: "Pornesti cu palmele spre tine la nivelul umerilor. Roteste palmele in exterior in timp ce impingi sus. Invers la coborare."
     }, {
-      name: "Cable Flyes",
+      name: "DB Flyes",
       sets: "3×12-15",
       muscle: "Chest",
       rest: 75,
-      desc: "⭐ VOLUM PIEPT. A doua sedinta din saptamana. Poti varia unghiul: cabluri sus (piept inferior) sau jos (piept superior)."
+      desc: "⭐ VOLUM PIEPT. SWAP TEMPORAR (dec 2026) in locul Cable Flyes. Pe banca plata, ganterele 14-16kg, cot usor indoit fix, coboara pana simti intinderea in piept, urca in arc. Nu transforma in presa — bratele raman in arc."
     }, {
       name: "Cable Pullover",
       sets: "3×12-15",
@@ -393,6 +479,12 @@ const PPL = {
       muscle: "Quads",
       rest: 120,
       desc: "Repetari mai multe decat miercuri, greutate mai mica. Zi de volum, nu de forta maximala."
+    }, {
+      name: "Romanian Deadlift",
+      sets: "3×8-10",
+      muscle: "Hamstrings",
+      rest: 150,
+      desc: "⭐ LANT POSTERIOR. Reintrodus dec 2026 de la 80kg, urci 2.5kg cand faci 3×10 curat. Genunchi usor indoiti, bara lipita de picioare, soldurile merg inapoi, spate neutru. Oprire cand simti intinderea in ischiogambieri, nu mai jos. Fara urcari de greutate peste 110kg fara centura."
     }, {
       name: "Leg Curls",
       sets: "3×12-15",
@@ -787,7 +879,7 @@ const DAILY_Q = [{
   subgroup: "protein"
 }, {
   id: "carbs_lunch",
-  label: "16:30 · Orez/cartofi 150g GATIT + salata cu ulei masline",
+  label: "16:30 · Orez/cartofi 100g GATIT + salata + DULCE programat (150-200 kcal) · 150g orez in zilele cu padel",
   stat: "VIT",
   xp: 5,
   icon: "🍚",
@@ -801,7 +893,7 @@ const DAILY_Q = [{
   subgroup: "protein"
 }, {
   id: "protein_shake2",
-  label: "20:30 · Shake #2 (2 scoops)",
+  label: "20:30 · Shake #2 (2 scoops) · ULTIMA MASA, dupa doar apa/ceai",
   stat: "VIT",
   xp: 5,
   icon: "🥤",
@@ -954,6 +1046,34 @@ const BONUS_Q = [{
   icon: "🏊",
   days: [6],
   desc: "30-45 min inot ritm confortabil (NU cursa). Recuperare activa: zero impact pe articulatii, mobilitate umar, core postural."
+}, {
+  id: "supplements",
+  label: "Suplimente zilnice",
+  stat: "VIT",
+  xp: 10,
+  icon: "💊",
+  desc: "Bifezi cand ai luat tot setul zilei.",
+  steps: [{
+    n: "11:00",
+    name: "Electroliti 1 scoop · Vitamine + B12 · Omega 3 (2 perle)",
+    time: "cu shake #1"
+  }, {
+    n: "PRE",
+    name: "Alpha Male 1 scoop · Collagen 1 scoop",
+    time: "inainte de antrenament"
+  }, {
+    n: "16:30",
+    name: "Moleking 1 pastila · Omega 3 (2 perle)",
+    time: "cu masa de orez"
+  }, {
+    n: "20:30",
+    name: "Magneziu · Omega 3 (2 perle)",
+    time: "cu shake #2"
+  }, {
+    n: "22:30",
+    name: "Melatonina",
+    time: "30 min inainte de culcare, tinta in pat la 23:00"
+  }]
 }, {
   id: "padel",
   label: "Padel",
@@ -1185,7 +1305,7 @@ const MUSCLE_GROUPS = [{
   key: "chest",
   name: "Chest",
   icon: "🫁",
-  exercises: ["Bench Press", "DB Bench Press", "DB Incline Bench Press", "Incline DB Press", "Cable Flyes", "Decline Push-ups", "Band Chest Press", "Wide Push-ups", "Band Chest Fly", "Push-ups"]
+  exercises: ["Bench Press", "DB Bench Press", "DB Incline Bench Press", "Incline DB Press", "Cable Flyes", "Pec Deck", "DB Flyes", "Decline Push-ups", "Band Chest Press", "Wide Push-ups", "Band Chest Fly", "Push-ups"]
 }, {
   key: "back",
   name: "Back",
@@ -1300,6 +1420,20 @@ const EXERCISE_ALTERNATIVES = {
   }, {
     name: "Push-ups deficit",
     reason: "Stretch focus"
+  }],
+  "Pec Deck": [{
+    name: "Cable Flyes",
+    reason: "Machine busy"
+  }, {
+    name: "DB Flyes",
+    reason: "On bench"
+  }],
+  "DB Flyes": [{
+    name: "Cable Flyes",
+    reason: "Cables free"
+  }, {
+    name: "Pec Deck",
+    reason: "Machine free"
   }],
   "Front Raises": [{
     name: "Cable Front Raise",
@@ -3198,6 +3332,167 @@ function App() {
   const [showWarmup, setShowWarmup] = useState(false);
   const [showCooldown, setShowCooldown] = useState(false);
   const [tab, setTab] = useState("quests");
+  // ─── DRIVE SYNC state (patch8) ───
+  const [syncStatus, setSyncStatus] = useState(Drive.enabled() ? (Drive.hasToken() ? "connecting" : "reconnect") : "off");
+  const [syncConflict, setSyncConflict] = useState(null);
+  const [lastSync, setLastSync] = useState(Drive.ls(LSK.last));
+  const syncTimer = useRef(null);
+  const syncBusy = useRef(false);
+  const syncPending = useRef(false);
+  const restoreInput = useRef(null);
+  const dataSummary = d => {
+    const ll = d.liftLog || {};
+    let w = 0; for (const k in ll) w += Array.isArray(ll[k]) ? ll[k].length : 0;
+    return { level: d.level || 1, workouts: w, weights: (d.weightLog || []).length, totalXp: d.totalXp || 0, updatedAt: d.updatedAt || null };
+  };
+  const hasRealData = d => { const s = dataSummary(d); return s.workouts > 0 || s.weights > 1 || s.totalXp > 0; };
+  const applyRemote = async remote => {
+    const merged = { ...DEFAULT_STATE };
+    for (const k of SAVE_FIELDS) if (remote[k] !== undefined) merged[k] = remote[k];
+    Object.assign(g.current, merged);
+    _syncQuiet = true;
+    try { await saveToIDB(g.current); } finally { _syncQuiet = false; }
+    forceUpdate();
+  };
+  const markSynced = () => { const t = new Date().toLocaleTimeString(); Drive.lss(LSK.last, t); setLastSync(t); setSyncStatus("synced"); };
+  const driveUploadNow = async () => {
+    if (!Drive.enabled()) return;
+    if (syncBusy.current) { syncPending.current = true; return; }
+    syncBusy.current = true; syncPending.current = false;
+    setSyncStatus("saving");
+    try {
+      await Drive.upload(g.current);
+      Drive.lss(LSK.linked, "1");
+      markSynced();
+    } catch (e) {
+      syncPending.current = true;
+      setSyncStatus(String(e.message) === "NO_TOKEN" ? "reconnect" : "error");
+    } finally {
+      syncBusy.current = false;
+      if (syncPending.current && Drive.hasToken()) setTimeout(driveUploadNow, 1500);
+    }
+  };
+  // Link/pull. opts.reloadOnApply: after applying Drive data post-mount, reload so daily resets run on fresh data.
+  const driveLink = async opts => {
+    opts = opts || {};
+    if (!Drive.enabled()) return;
+    if (!Drive.hasToken()) { setSyncStatus("reconnect"); return; }
+    setSyncStatus("connecting");
+    try {
+      const file = await Drive.findFile();
+      const local = g.current;
+      const linked = Drive.ls(LSK.linked) === "1";
+      if (!file) {
+        Drive.lss(LSK.fileId, null);
+        await Drive.upload(local); Drive.lss(LSK.linked, "1"); markSynced(); return;
+      }
+      Drive.lss(LSK.fileId, file.id);
+      const remote = await Drive.download(file.id);
+      const lu = local.updatedAt || "", ru = remote.updatedAt || "";
+      const lHas = hasRealData(local), rHas = hasRealData(remote);
+      if (lHas && !rHas) { // Drive file is empty/fresh -> never overwrite real local data
+        await Drive.upload(local); Drive.lss(LSK.linked, "1"); markSynced(); return;
+      }
+      if (!lHas && rHas) { // fresh device -> take Drive
+        await applyRemote(remote); Drive.lss(LSK.linked, "1"); markSynced();
+        if (opts.reloadOnApply) { setNotif("☁️ Date aduse din Drive"); setTimeout(() => location.reload(), 800); }
+        return;
+      }
+      if (!linked && lHas && rHas && lu !== ru) {
+        setSyncConflict({ local: dataSummary(local), remote: dataSummary(remote), remoteData: remote, reloadOnApply: !!opts.reloadOnApply });
+        setSyncStatus("conflict");
+        return;
+      }
+      if (ru > lu) {
+        await applyRemote(remote);
+        Drive.lss(LSK.linked, "1"); markSynced();
+        if (opts.reloadOnApply) { setNotif("☁️ Date aduse din Drive"); setTimeout(() => location.reload(), 800); }
+      } else if (lu > ru) {
+        await Drive.upload(local); Drive.lss(LSK.linked, "1"); markSynced();
+      } else {
+        Drive.lss(LSK.linked, "1"); markSynced();
+      }
+    } catch (e) {
+      console.warn("Drive link", e);
+      setSyncStatus(String(e.message) === "NO_TOKEN" ? "reconnect" : "error");
+    }
+  };
+  const driveConnect = async () => {
+    try {
+      setSyncStatus("connecting");
+      await Drive.getToken(true);
+      Drive.lss(LSK.enabled, "1");
+      if (syncPending.current) await driveUploadNow();
+      await driveLink({ reloadOnApply: true });
+    } catch (e) {
+      console.warn("Drive connect", e);
+      setSyncStatus(Drive.enabled() ? "reconnect" : "off");
+      setNotif("❌ Conectare Google esuata: " + (e.message || e));
+    }
+  };
+  const driveDisconnect = () => {
+    Drive.lss(LSK.enabled, null); Drive.lss(LSK.linked, null); Drive.clearToken();
+    setSyncStatus("off"); setNotif("☁️ Drive deconectat. Datele raman local.");
+  };
+  const resolveConflict = async keep => {
+    const c = syncConflict; if (!c) return;
+    setSyncConflict(null);
+    try {
+      if (keep === "local") {
+        await Drive.upload(g.current); Drive.lss(LSK.linked, "1"); markSynced(); setNotif("☁️ Datele de aici au fost urcate in Drive");
+      } else {
+        await applyRemote(c.remoteData); Drive.lss(LSK.linked, "1"); markSynced();
+        setNotif("☁️ Datele din Drive au fost aduse aici"); setTimeout(() => location.reload(), 800);
+      }
+    } catch (e) { setSyncStatus("error"); setNotif("❌ " + (e.message || e)); }
+  };
+  const downloadBackup = () => {
+    try {
+      const blob = new Blob([JSON.stringify({ ...g.current, exportDate: new Date().toISOString() })], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "solo-leveling-backup-" + new Date().toISOString().slice(0, 10) + ".json";
+      document.body.appendChild(a); a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+      setNotif("💾 Backup descarcat");
+    } catch (e) { setNotif("❌ " + (e.message || e)); }
+  };
+  const restoreBackup = file => {
+    if (!file) return;
+    const r = new FileReader();
+    r.onload = () => {
+      try {
+        const raw = JSON.parse(r.result);
+        const s = dataSummary(raw);
+        if (!confirm("Inlocuiesti TOATE datele cu cele din fisier?\nLevel " + s.level + ", " + s.workouts + " antrenamente, " + s.weights + " cantariri.")) return;
+        const merged = { ...DEFAULT_STATE };
+        for (const k of SAVE_FIELDS) if (raw[k] !== undefined) merged[k] = raw[k];
+        update(merged);
+        setNotif("✅ Backup restaurat");
+      } catch (e) { setNotif("❌ Fisier invalid"); }
+    };
+    r.readAsText(file);
+  };
+  // upload a few seconds after any local save
+  useEffect(() => {
+    Drive.onSave = () => {
+      if (!Drive.enabled()) return;
+      clearTimeout(syncTimer.current);
+      syncTimer.current = setTimeout(driveUploadNow, 3000);
+    };
+    return () => { Drive.onSave = null; };
+  }, []);
+  // pull when coming back to the app
+  useEffect(() => {
+    const onVis = () => {
+      if (document.visibilityState !== "visible" || !Drive.enabled() || !loaded) return;
+      if (!Drive.hasToken()) { setSyncStatus("reconnect"); return; }
+      if (syncBusy.current || syncConflict) return;
+      driveLink({ reloadOnApply: true });
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, [loaded, syncConflict]);
   const [cEx, setCEx] = useState("");
   const [cS, setCS] = useState("");
   const [cR, setCR] = useState("");
@@ -3416,6 +3711,11 @@ function App() {
             await saveToIDB(g.current);
           }
         }
+
+      // ─── DRIVE: pull before daily/weekly resets (patch8) ───
+      if (Drive.enabled()) {
+        try { await Promise.race([driveLink({ reloadOnApply: false }), new Promise(r => setTimeout(r, 12000))]); } catch (e) { console.warn("drive pull", e); }
+      }
 
       // ─── AUTO DAILY RESET + PENALTY (runs after load) ───
       const S = g.current;
@@ -4194,9 +4494,9 @@ function App() {
   const latestW = weightLog[weightLog.length - 1];
   const goalW = 105;
   const startW = 115;
-  // Phase 2: after hitting 105kg, target flips to BF <=20%
+  // Phase 2: after hitting 105kg, target flips to BF. Dec 2026: 20% atins (3 dec, 20.0%), prag nou 18%
   const phase2 = latestW.weight <= goalW;
-  const bfGoal = 20;
+  const bfGoal = 18;
   const latestBf = typeof latestW.fat === "number" ? latestW.fat : null;
   const progress = phase2 ? (latestBf !== null ? Math.max(0, Math.min(100, (30 - latestBf) / (30 - bfGoal) * 100)) : 0) : Math.max(0, Math.min(100, (startW - latestW.weight) / (startW - goalW) * 100));
   const IS = {
@@ -4631,7 +4931,23 @@ function App() {
       marginTop: 4,
       letterSpacing: 1
     }
-  }, "STARTED APR 13, 2026 \xB7 DAY ", daysSinceStart + 1)), /*#__PURE__*/React.createElement("div", {
+  }, "STARTED APR 13, 2026 \xB7 DAY ", daysSinceStart + 1), (() => {
+    const M = {
+      off: ["☁ CONECTEAZA DRIVE", "#64748b", "rgba(100,116,139,.35)"],
+      connecting: ["☁ CONECTARE...", "#93c5fd", "rgba(59,130,246,.4)"],
+      synced: ["☁ SINCRONIZAT", "#86efac", "rgba(34,197,94,.35)"],
+      saving: ["☁ SE SALVEAZA...", "#fbbf24", "rgba(245,158,11,.4)"],
+      reconnect: ["☁ APASA PENTRU RECONECTARE", "#fbbf24", "rgba(245,158,11,.5)"],
+      error: ["☁ EROARE · APASA", "#fca5a5", "rgba(239,68,68,.45)"],
+      conflict: ["⚠ CONFLICT DATE", "#fca5a5", "rgba(239,68,68,.45)"]
+    };
+    const m = M[syncStatus] || M.off;
+    const onClick = () => {
+      if (syncStatus === "off" || syncStatus === "reconnect" || syncStatus === "error") driveConnect();
+      else if (syncStatus === "synced") driveLink({ reloadOnApply: true });
+    };
+    return /*#__PURE__*/React.createElement("div", { onClick, style: { display: "inline-block", marginTop: 6, padding: "3px 10px", fontSize: 8, letterSpacing: 1.5, color: m[1], border: "1px solid " + m[2], borderRadius: 999, cursor: "pointer", userSelect: "none" } }, m[0], lastSync && syncStatus === "synced" ? " · " + lastSync : "");
+  })()), /*#__PURE__*/React.createElement("div", {
     style: {
       background: "linear-gradient(135deg,rgba(15,23,42,.9),rgba(30,41,59,.6))",
       border: "1px solid rgba(59,130,246,.15)",
@@ -6004,7 +6320,7 @@ function App() {
           const inc = getKgIncrement(ex.name);
           const dbExercises = ["DB Bench Press", "DB Incline Bench Press", "Incline DB Press", "Arnold Press", "Single Arm DB Row", "Lateral Raises", "Front Raises", "Hammer Curls", "Incline Curls", "Concentration Curls", "Reverse Flyes", "Bulgarian Split Squat"];
           const isDB = dbExercises.includes(ex.name);
-          const isMachine = ["Leg Press", "Seated Cable Row", "Cable Flyes", "Cable Curls", "Tricep Pushdowns", "Cable Pullover", "Face Pulls", "Leg Curls", "Leg Extension", "Chest-Supported Row", "Hip Thrust"].includes(ex.name);
+          const isMachine = ["Leg Press", "Seated Cable Row", "Cable Flyes", "Pec Deck", "Cable Curls", "Tricep Pushdowns", "Cable Pullover", "Face Pulls", "Leg Curls", "Leg Extension", "Chest-Supported Row", "Hip Thrust"].includes(ex.name);
           if (isDB) return `🏋️ DB · log greutate/mana · increment ${inc}kg`;
           if (isMachine) return `⚙️ Masina · log doar placile · increment ${inc}kg`;
           return `🏋️‍♂️ Barbell · log total cu bara 20kg · increment ${inc}kg`;
@@ -8087,6 +8403,21 @@ function App() {
       color: "#3b82f6"
     }
   }, "Arise."), "\""))), tab === "settings" && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+    style: { fontSize: 9, color: "#334155", letterSpacing: 2, marginBottom: 10, textTransform: "uppercase" }
+  }, "\u25B8 CLOUD SYNC \u00B7 GOOGLE DRIVE"), /*#__PURE__*/React.createElement("div", {
+    style: { background: "rgba(255,255,255,.02)", border: "1px solid rgba(255,255,255,.06)", borderRadius: 10, padding: 14, marginBottom: 16 }
+  }, /*#__PURE__*/React.createElement("div", { style: { fontSize: 10, color: "#94a3b8", lineHeight: 1.6, marginBottom: 10 } },
+    "Stare: ", /*#__PURE__*/React.createElement("b", { style: { color: syncStatus === "synced" ? "#86efac" : syncStatus === "off" ? "#64748b" : "#fbbf24" } }, syncStatus.toUpperCase()),
+    lastSync ? " \u00B7 ultima sincronizare " + lastSync : "",
+    /*#__PURE__*/React.createElement("br", null), "Fisier: ", DRIVE_FILE_NAME, " (in Drive-ul contului conectat)"
+  ), /*#__PURE__*/React.createElement("div", { style: { display: "flex", gap: 8, flexWrap: "wrap" } },
+    /*#__PURE__*/React.createElement("button", { onClick: Drive.enabled() ? driveDisconnect : driveConnect, style: { flex: 1, minWidth: 120, padding: "10px", background: Drive.enabled() ? "rgba(239,68,68,.12)" : "rgba(59,130,246,.15)", border: "1px solid " + (Drive.enabled() ? "rgba(239,68,68,.4)" : "rgba(59,130,246,.45)"), borderRadius: 8, color: Drive.enabled() ? "#fca5a5" : "#93c5fd", fontFamily: "'Courier New',monospace", fontSize: 10, letterSpacing: 1, cursor: "pointer" } }, Drive.enabled() ? "\u23CF DECONECTEAZA" : "\u2601 CONECTEAZA DRIVE"),
+    Drive.enabled() && /*#__PURE__*/React.createElement("button", { onClick: () => Drive.hasToken() ? driveLink({ reloadOnApply: true }) : driveConnect(), style: { flex: 1, minWidth: 120, padding: "10px", background: "rgba(34,197,94,.12)", border: "1px solid rgba(34,197,94,.4)", borderRadius: 8, color: "#86efac", fontFamily: "'Courier New',monospace", fontSize: 10, letterSpacing: 1, cursor: "pointer" } }, "\u21BB SINCRONIZEAZA ACUM")
+  ), /*#__PURE__*/React.createElement("div", { style: { display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 } },
+    /*#__PURE__*/React.createElement("button", { onClick: downloadBackup, style: { flex: 1, minWidth: 120, padding: "10px", background: "rgba(168,85,247,.12)", border: "1px solid rgba(168,85,247,.4)", borderRadius: 8, color: "#c4b5fd", fontFamily: "'Courier New',monospace", fontSize: 10, letterSpacing: 1, cursor: "pointer" } }, "\u2B07 DESCARCA BACKUP (.json)"),
+    /*#__PURE__*/React.createElement("button", { onClick: () => restoreInput.current && restoreInput.current.click(), style: { flex: 1, minWidth: 120, padding: "10px", background: "rgba(245,158,11,.12)", border: "1px solid rgba(245,158,11,.4)", borderRadius: 8, color: "#fbbf24", fontFamily: "'Courier New',monospace", fontSize: 10, letterSpacing: 1, cursor: "pointer" } }, "\u2B06 RESTAUREAZA BACKUP"),
+    /*#__PURE__*/React.createElement("input", { ref: restoreInput, type: "file", accept: ".json,application/json", style: { display: "none" }, onChange: e => { restoreBackup(e.target.files && e.target.files[0]); e.target.value = ""; } })
+  )), /*#__PURE__*/React.createElement("div", {
     style: {
       fontSize: 9,
       color: "#334155",
@@ -8503,7 +8834,23 @@ function App() {
       zIndex: 99,
       pointerEvents: "none"
     }
-  }, "Last saved: ", lastSaved), swapModal && (() => {
+  }, "Last saved: ", lastSaved), syncConflict && /*#__PURE__*/React.createElement("div", {
+    style: { position: "fixed", inset: 0, background: "rgba(0,0,0,.9)", zIndex: 300, display: "flex", alignItems: "center", justifyContent: "center", padding: 16, backdropFilter: "blur(4px)" }
+  }, /*#__PURE__*/React.createElement("div", {
+    style: { background: "linear-gradient(135deg,#0f172a,#1e293b)", border: "1px solid rgba(239,68,68,.5)", borderRadius: 12, padding: 18, maxWidth: 420, width: "100%", fontFamily: "'Courier New',monospace" }
+  }, /*#__PURE__*/React.createElement("div", { style: { fontSize: 12, color: "#fca5a5", letterSpacing: 2, marginBottom: 10 } }, "\u26A0 DATE DIFERITE: AICI vs DRIVE"),
+  /*#__PURE__*/React.createElement("div", { style: { fontSize: 10, color: "#94a3b8", lineHeight: 1.7, marginBottom: 12 } },
+    "Acest dispozitiv are date locale si in Drive exista deja un fisier. Alege ce pastrezi. Cealalta varianta se pierde.",
+    /*#__PURE__*/React.createElement("br", null), /*#__PURE__*/React.createElement("br", null),
+    /*#__PURE__*/React.createElement("b", { style: { color: "#e2e8f0" } }, "AICI (local): "), "Level ", syncConflict.local.level, " \u00B7 ", syncConflict.local.workouts, " antrenamente \u00B7 ", syncConflict.local.weights, " cantariri \u00B7 ", syncConflict.local.totalXp, " XP", /*#__PURE__*/React.createElement("br", null), "modificat: ", syncConflict.local.updatedAt || "necunoscut",
+    /*#__PURE__*/React.createElement("br", null), /*#__PURE__*/React.createElement("br", null),
+    /*#__PURE__*/React.createElement("b", { style: { color: "#e2e8f0" } }, "DRIVE: "), "Level ", syncConflict.remote.level, " \u00B7 ", syncConflict.remote.workouts, " antrenamente \u00B7 ", syncConflict.remote.weights, " cantariri \u00B7 ", syncConflict.remote.totalXp, " XP", /*#__PURE__*/React.createElement("br", null), "modificat: ", syncConflict.remote.updatedAt || "necunoscut"
+  ),
+  /*#__PURE__*/React.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 8 } },
+    /*#__PURE__*/React.createElement("button", { onClick: () => resolveConflict("local"), style: { padding: "12px", background: "rgba(59,130,246,.18)", border: "1px solid rgba(59,130,246,.5)", borderRadius: 8, color: "#93c5fd", fontFamily: "inherit", fontSize: 11, letterSpacing: 1, cursor: "pointer" } }, "PASTREAZA DATELE DE AICI \u2192 urca in Drive"),
+    /*#__PURE__*/React.createElement("button", { onClick: () => resolveConflict("remote"), style: { padding: "12px", background: "rgba(34,197,94,.14)", border: "1px solid rgba(34,197,94,.5)", borderRadius: 8, color: "#86efac", fontFamily: "inherit", fontSize: 11, letterSpacing: 1, cursor: "pointer" } }, "PASTREAZA DRIVE \u2192 inlocuieste datele de aici"),
+    /*#__PURE__*/React.createElement("button", { onClick: () => { setSyncConflict(null); driveDisconnect(); }, style: { padding: "10px", background: "transparent", border: "1px solid rgba(100,116,139,.4)", borderRadius: 8, color: "#64748b", fontFamily: "inherit", fontSize: 10, cursor: "pointer" } }, "ANULEAZA (deconecteaza Drive)")
+  ))), swapModal && (() => {
     const alts = EXERCISE_ALTERNATIVES[swapModal] || [];
     return /*#__PURE__*/React.createElement("div", {
       onClick: () => setSwapModal(null),
